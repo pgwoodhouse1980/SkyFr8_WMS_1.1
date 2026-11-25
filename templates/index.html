@@ -31,6 +31,8 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 .nav button:hover:not(.active){background:var(--sky-light);}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:1.5rem;}
 .metric{background:white;border:1px solid var(--border);border-radius:var(--r);padding:.85rem 1rem;}
+.metric.clickable{cursor:pointer;transition:box-shadow .15s,border-color .15s;}
+.metric.clickable:hover{border-color:var(--it);box-shadow:0 2px 8px rgba(11,31,58,.1);}
 .metric .ml{font-size:11px;color:var(--ts);margin-bottom:3px;}
 .metric .mv{font-size:22px;font-weight:600;color:var(--tp);}
 .card{background:white;border:1px solid var(--border);border-radius:var(--rl);padding:1.25rem 1.5rem;margin-bottom:1rem;}
@@ -128,6 +130,8 @@ tr:hover td.act-cell{background:var(--off);}
     <div class="metric"><div class="ml">On-hand</div><div class="mv" id="m-arrived" style="color:var(--st)">—</div></div>
     <div class="metric"><div class="ml">Manifested</div><div class="mv" id="m-transit" style="color:var(--it)">—</div></div>
     <div class="metric"><div class="ml">Delivered</div><div class="mv" id="m-delivered" style="color:var(--pvt)">—</div></div>
+    <div class="metric clickable" onclick="showNotifyView('pending')" title="Jump to Shipments, filtered to these"><div class="ml">🔔 Not notified</div><div class="mv" id="m-notify-pending" style="color:var(--wt)">—</div></div>
+    <div class="metric clickable" onclick="showNotifyView('awaiting')" title="Jump to Shipments, filtered to these"><div class="ml">📣 Notified · awaiting pickup</div><div class="mv" id="m-notify-awaiting" style="color:var(--it)">—</div></div>
   </div>
 
   <!-- SHIPMENTS TAB -->
@@ -230,12 +234,17 @@ tr:hover td.act-cell{background:var(--off);}
 
     <div class="card">
       <div class="card-title">📋 All shipments</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:8px;margin-bottom:8px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1fr auto;gap:8px;margin-bottom:8px;">
         <input type="text" id="cargo-search" oninput="filterCargo()" placeholder="Search AWB, consignee..." style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);background:var(--off);"/>
         <input type="text" id="filter-flight" oninput="filterCargo()" placeholder="Filter by flight no." style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);background:var(--off);"/>
         <input type="date" id="filter-date" onchange="filterCargo()" style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);background:var(--off);"/>
         <select id="filter-status" onchange="filterCargo()" style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);background:var(--off);">
           <option value="">All statuses</option><option>Manifested</option><option>Partially arrived</option><option>Arrived</option><option>In customs</option><option>Delivered</option>
+        </select>
+        <select id="filter-notify" onchange="filterCargo()" style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);background:var(--off);">
+          <option value="">All notification statuses</option>
+          <option value="pending">🔔 Not notified</option>
+          <option value="awaiting">📣 Notified, not yet collected</option>
         </select>
         <div style="display:flex;gap:8px;">
           <button onclick="clearFilters()" class="btn btn-sec" title="Clear filters">✕ Clear</button>
@@ -1084,6 +1093,17 @@ function updateMetrics(){
   document.getElementById('m-arrived').textContent=cargos.filter(c=>c.status==='Arrived'||c.status==='Partially arrived').length;
   document.getElementById('m-transit').textContent=cargos.filter(c=>c.status==='Manifested').length;
   document.getElementById('m-delivered').textContent=cargos.filter(c=>c.status==='Delivered').length;
+  document.getElementById('m-notify-pending').textContent=cargos.filter(c=>!c.notif_date&&c.status!=='Delivered').length;
+  document.getElementById('m-notify-awaiting').textContent=cargos.filter(c=>c.notif_date&&c.status!=='Delivered').length;
+}
+
+// Jumps to the Shipments tab with the Notification filter pre-set — used by the
+// "Not notified" / "Notified · awaiting pickup" metric cards.
+function showNotifyView(kind){
+  showTab('cargo');
+  document.getElementById('filter-notify').value=kind;
+  filterCargo();
+  document.getElementById('cargo-table').scrollIntoView({behavior:'smooth',block:'center'});
 }
 
 // ── TABLE ─────────────────────────────────────────────
@@ -1129,6 +1149,7 @@ function renderTable(data,overdueDays){
     const rowOverdue=!!(overdueDays&&maxDays>overdueDays);
     const daysTag=maxDays>0?`<div style="font-size:10px;color:${rowOverdue?'var(--wt)':'var(--tm)'};">${maxDays} business day${maxDays!==1?'s':''} in warehouse</div>`:'';
     const rowStyle=rowOverdue?'background:var(--wbg);':'';
+    const notifyTag=c.status==='Delivered'?'':(c.notif_date?`<div style="font-size:10px;color:var(--it);margin-top:2px;">📣 Notified ${formatDate(c.notif_date)}</div>`:`<div style="font-size:10px;color:var(--wt);margin-top:2px;">🔔 Not notified</div>`);
 
     const flightCell=multiLeg
       ? `<div>${legs[0].flight||'—'}·${formatDate(legs[0].eta)}</div><button type="button" onclick="toggleLegsDetail('${c.awb}')" id="legs-toggle-${safeAwb}" style="margin-top:3px;font-size:10px;padding:2px 7px;border:1px solid #B0C8F0;border-radius:999px;background:#EEF4FF;color:#1A3A8F;cursor:pointer;">✈ ${legs.length} flights ▾</button>`
@@ -1141,7 +1162,7 @@ function renderTable(data,overdueDays){
       <td>${flightCell}</td><td>${routeCell}</td>
       <td>${c.pcs_manifested}</td><td>${c.pcs_received!=null?Math.max(0,(c.pcs_received||0)-(c.pcs_delivered||0)):'—'}</td>
       <td>${weightHtml}</td>
-      <td><span class="badge ${badgeCls(c.status)}">${c.status}</span>${c.status==='Delivered'?`<div style="font-size:10px;color:var(--pvt);margin-top:2px;">${c.pcs_delivered} pcs·${formatDate(c.date_delivered)}${c.collector_name?` · ${c.collector_name}`:''}</div>`:''}${c.status==='In customs'?`<div style="font-size:10px;color:var(--ct);margin-top:2px;">Moved ${formatDate(c.customs_removed_date)}${c.customs_removed_note?` · ${c.customs_removed_note}`:''}</div>`:''}${daysTag}</td>
+      <td><span class="badge ${badgeCls(c.status)}">${c.status}</span>${c.status==='Delivered'?`<div style="font-size:10px;color:var(--pvt);margin-top:2px;">${c.pcs_delivered} pcs·${formatDate(c.date_delivered)}${c.collector_name?` · ${c.collector_name}`:''}</div>`:''}${c.status==='In customs'?`<div style="font-size:10px;color:var(--ct);margin-top:2px;">Moved ${formatDate(c.customs_removed_date)}${c.customs_removed_note?` · ${c.customs_removed_note}`:''}</div>`:''}${notifyTag}${daysTag}</td>
       <td>${baysHtml}</td>
       <td class="act-cell"><div class="act-row">
         <button class="btn-edit" style="color:var(--it);border-color:#B8DFC6;" onclick="openNotify('${c.awb}')">📣 Notify</button>
@@ -1175,6 +1196,7 @@ function filterCargo(){
   const flight=document.getElementById('filter-flight').value.toLowerCase().trim();
   const date=document.getElementById('filter-date').value;
   const status=document.getElementById('filter-status').value;
+  const notify=document.getElementById('filter-notify').value;
   const overdueDays=parseInt(document.getElementById('filter-overdue-days').value);
   const asOf=todayISO();
   const filtered=cargos.filter(c=>{
@@ -1183,6 +1205,7 @@ function filterCargo(){
     const mF=!flight||(legs.length?legs.some(l=>(l.flight||'').toLowerCase().includes(flight)):c.flight.toLowerCase().includes(flight));
     const mD=!date||(legs.length?legs.some(l=>l.eta===date):c.eta===date);
     const mS=!status||c.status===status;
+    const mN=!notify||(notify==='pending'?(!c.notif_date&&c.status!=='Delivered'):(!!c.notif_date&&c.status!=='Delivered'));
     let mO=true;
     if(!isNaN(overdueDays)&&overdueDays>0){
       if(c.status!=='Arrived'&&c.status!=='Partially arrived')return false;
@@ -1190,7 +1213,7 @@ function filterCargo(){
       // Business days elapsed (weekends/holidays excluded) — same rule as the free-storage window.
       mO=arrivedDates.some(d=>businessDaysElapsed(d,asOf)>overdueDays);
     }
-    return mQ&&mF&&mD&&mS&&mO;
+    return mQ&&mF&&mD&&mS&&mN&&mO;
   });
   renderTable(filtered,!isNaN(overdueDays)&&overdueDays>0?overdueDays:null);
   const summary=document.getElementById('filter-summary');
@@ -1198,6 +1221,7 @@ function filterCargo(){
   if(flight)parts.push(`Flight: <strong>${flight.toUpperCase()}</strong>`);
   if(date)parts.push(`Date: <strong>${date}</strong>`);
   if(status)parts.push(`Status: <strong>${status}</strong>`);
+  if(notify)parts.push(`Notification: <strong>${notify==='pending'?'Not notified':'Notified, not yet collected'}</strong>`);
   if(!isNaN(overdueDays)&&overdueDays>0)parts.push(`<span style="color:var(--wt);">⚠ Overdue >${overdueDays} business days: <strong>${filtered.length} shipment${filtered.length!==1?'s':''}</strong></span>`);
   if(parts.length){summary.innerHTML=`Showing ${filtered.length} of ${cargos.length} — ${parts.join(' · ')}`;summary.style.display='block';}
   else summary.style.display='none';
@@ -1206,6 +1230,7 @@ function filterCargo(){
 function clearFilters(){
   ['cargo-search','filter-flight','filter-date','filter-overdue-days'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('filter-status').value='';
+  document.getElementById('filter-notify').value='';
   document.getElementById('filter-summary').style.display='none';
   renderTable(cargos);
 }
