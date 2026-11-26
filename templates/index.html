@@ -933,6 +933,11 @@ tr:hover td.act-cell{background:var(--off);}
       <div class="fgrp"><label>Email</label><input id="ntf-email" type="email" placeholder="e.g. jane@example.com"/></div>
     </div>
     <div class="fgrp" style="margin-bottom:.75rem;">
+      <label>Person notified</label>
+      <input id="ntf-person" placeholder="Name of person you contacted"/>
+      <span class="hint">Who you actually reached — defaults to the consignee, but edit it if you spoke to someone else (e.g. an office contact).</span>
+    </div>
+    <div class="fgrp" style="margin-bottom:.75rem;">
       <label>Message</label>
       <textarea id="ntf-msg-text" rows="4" style="padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);resize:vertical;"></textarea>
       <span class="hint">Edit as needed — this is sent as-is through whichever channel you pick below.</span>
@@ -2427,6 +2432,7 @@ function openNotify(awb){
   document.getElementById('ntf-label').textContent=c.awb+' · '+(c.cname||'');
   document.getElementById('ntf-phone').value=phone;
   document.getElementById('ntf-email').value=email;
+  document.getElementById('ntf-person').value=c.cname||'';
   document.getElementById('ntf-msg-text').value=notifyDefaultMessage(c);
   const prevEl=document.getElementById('ntf-prev');
   prevEl.textContent=c.notif_date?`Last notified ${formatDate(c.notif_date)} via ${c.notif_method||'—'}${c.notif_person?' by '+c.notif_person:''}.`:'Not yet notified for this shipment.';
@@ -2465,9 +2471,10 @@ async function sendNotify(channel){
 async function logNotification(channel){
   if(!notifyingAwb)return;
   const methodLabel={whatsapp:'WhatsApp',sms:'SMS',email:'Email'}[channel]||channel;
+  const person=document.getElementById('ntf-person').value.trim();
   const statusEl=document.getElementById('ntf-status');
   try{
-    await fetch('/api/shipments/'+encodeURIComponent(notifyingAwb),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({notif_date:todayISO(),notif_method:methodLabel,notif_person:currentUsername||null})});
+    await fetch('/api/shipments/'+encodeURIComponent(notifyingAwb),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({notif_date:todayISO(),notif_method:methodLabel,notif_person:person||null})});
     await loadCargos();
     statusEl.className='fmsg fmsg-ok';
     statusEl.textContent=`Logged as notified via ${methodLabel} today.`;
