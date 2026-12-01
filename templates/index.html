@@ -85,6 +85,44 @@ tr:hover td{background:var(--off);}
 .rpt-label{font-size:11px;color:var(--ts);}
 .rpt-val{font-size:18px;font-weight:600;margin-top:2px;}
 .loading{text-align:center;padding:2rem;color:var(--tm);font-size:13px;}
+
+/* ── Inventory check sheet (inline, printable) ───────── */
+#checksheet-overlay{display:none;position:fixed;inset:0;background:#fff;z-index:1500;overflow-y:auto;}
+#checksheet-overlay.open{display:block;}
+#checksheet-toolbar{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--border);padding:12px 32px;display:flex;justify-content:space-between;align-items:center;z-index:10;}
+#checksheet-body{padding:8px 32px 60px;color:#1a1d23;font-family:'Inter',sans-serif;}
+#checksheet-body h1{font-size:22px;margin:0 0 4px;letter-spacing:.2px;}
+#checksheet-body .chk-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1a1d23;padding-bottom:14px;margin-bottom:16px;}
+#checksheet-body .chk-sub{color:#5a6270;font-size:13px;}
+#checksheet-body .chk-meta{text-align:right;font-size:12px;color:#5a6270;line-height:1.6;}
+#checksheet-body .chk-meta strong{color:#1a1d23;}
+#checksheet-body .chk-summary{display:flex;gap:14px;margin:16px 0 20px;flex-wrap:wrap;}
+#checksheet-body .chk-stat{border:1px solid #d7dbe2;border-radius:8px;padding:10px 16px;min-width:140px;}
+#checksheet-body .chk-stat .n{font-size:20px;font-weight:700;}
+#checksheet-body .chk-stat .l{font-size:11px;color:#5a6270;text-transform:uppercase;letter-spacing:.4px;}
+#checksheet-body .chk-legend{font-size:11.5px;color:#5a6270;margin-bottom:14px;}
+#checksheet-body .tag{display:inline-block;font-size:10px;font-weight:600;padding:2px 6px;border-radius:4px;white-space:nowrap;}
+#checksheet-body .tag-warn{background:#fff4e5;border:1px solid #e8a23d;color:#8a5a10;}
+#checksheet-body .tag-info{background:#eef3ff;border:1px solid #8fa8e8;color:#2a4fa0;}
+#checksheet-body table{width:100%;border-collapse:collapse;font-size:11.5px;}
+#checksheet-body thead th{text-align:left;background:#1a1d23;color:#fff;padding:7px 8px;font-size:10.5px;text-transform:uppercase;letter-spacing:.3px;white-space:nowrap;}
+#checksheet-body tbody td{padding:6px 8px;border-bottom:1px solid #d7dbe2;vertical-align:top;white-space:normal;max-width:none;}
+#checksheet-body tbody tr:nth-child(even){background:#fafbfc;}
+#checksheet-body .flag-row{background:#fffaf0!important;}
+#checksheet-body .c-num{text-align:right;font-variant-numeric:tabular-nums;}
+#checksheet-body .mono{font-family:'JetBrains Mono',monospace;}
+#checksheet-body .checkcol{text-align:center;font-size:14px;width:24px;}
+#checksheet-body footer{margin-top:24px;font-size:11px;color:#5a6270;border-top:1px solid #d7dbe2;padding-top:10px;}
+#checksheet-body .sign-row{display:flex;gap:60px;margin-top:40px;}
+#checksheet-body .sign{flex:1;border-top:1px solid #1a1d23;padding-top:4px;font-size:11px;color:#5a6270;}
+@media print{
+  body.checksheet-active>*:not(#checksheet-overlay){display:none!important;}
+  body.checksheet-active #checksheet-overlay{position:static!important;inset:auto!important;overflow:visible!important;}
+  #checksheet-toolbar{display:none!important;}
+  #checksheet-body thead th{position:static;}
+  #checksheet-body tr{break-inside:avoid;}
+  @page{size:landscape;margin:12mm;}
+}
 </style>
 </head>
 <body>
@@ -503,6 +541,15 @@ tr:hover td{background:var(--off);}
 
   <!-- INVENTORY TAB -->
   <div id="tab-inventory" class="sh">
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <div>
+          <div class="card-title" style="margin-bottom:4px;">🖨 Periodic inventory check sheet</div>
+          <div style="font-size:12px;color:var(--ts);">Printable count sheet for every shipment currently in the warehouse (status: Arrived, not yet delivered).</div>
+        </div>
+        <button class="btn" onclick="openInventoryCheckSheet()">🖨 View / print check sheet</button>
+      </div>
+    </div>
     <div class="card"><div class="card-title">📊 Shipments by status</div><div id="inv-status"></div></div>
     <div class="card"><div class="card-title">📦 Shipments by cargo type</div><div id="inv-type"></div></div>
     <div class="card"><div class="card-title">🗺 Shipments by destination</div><div id="inv-dest"></div></div>
@@ -2511,6 +2558,82 @@ function renderInventory(){
   renderBars('inv-dest',byDest,['#3D2E9E','#0D5C8A','#0F6E56','#993C1D','#854F0B']);
 }
 
+// ── PERIODIC INVENTORY CHECK SHEET (inline, printable) ──
+function escHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function buildInventoryCheckSheetHtml(){
+  const inWarehouse=cargos.filter(c=>c.status==='Arrived');
+  const rows=inWarehouse.map(c=>{
+    const bays=Array.isArray(c.bays)?c.bays:[];
+    const bay=bays.length?bays.map(b=>`${b.location} (${b.pieces})`).join(', '):'—';
+    const baySort=bays.length?bays[0].location:'ZZZZ';
+    const recv=c.pcs_received||0, deliv=c.pcs_delivered||0;
+    return {bay,baySort,awb:c.awb||'',flight:c.flight||'',eta:c.eta,desc:c.desc||'',cname:c.cname||'',recv,remaining:recv-deliv,gw:c.gw||0};
+  }).sort((a,b)=>(a.baySort.localeCompare(b.baySort))||(a.awb.localeCompare(b.awb)));
+
+  const totalShipments=rows.length;
+  const totalPieces=rows.reduce((a,r)=>a+r.remaining,0);
+  const totalWeight=rows.reduce((a,r)=>a+r.gw,0);
+  const noBayCount=rows.filter(r=>r.bay==='—').length;
+  const generatedAt=formatDateTime(new Date());
+  const generatedBy=(typeof currentUsername!=='undefined'&&currentUsername)?currentUsername:'—';
+
+  const bodyRows=rows.map((r,i)=>{
+    const flagged=r.bay==='—'||r.remaining!==r.recv;
+    let note='';
+    if(r.bay==='—')note='<span class="tag tag-warn">No bay</span>';
+    else if(r.remaining!==r.recv)note='<span class="tag tag-info">Partial</span>';
+    return `<tr${flagged?' class="flag-row"':''}>
+      <td class="c-num">${i+1}</td>
+      <td>${escHtml(r.bay)}</td>
+      <td class="mono">${escHtml(r.awb)}</td>
+      <td>${escHtml(r.flight)}</td>
+      <td>${formatDate(r.eta)}</td>
+      <td>${escHtml(r.desc)}</td>
+      <td>${escHtml(r.cname)}</td>
+      <td class="c-num">${r.remaining}</td>
+      <td class="c-num">${r.gw.toFixed(2)}</td>
+      <td>${note}</td>
+      <td class="checkcol">☐</td>
+    </tr>`;
+  }).join('');
+
+  return `
+  <div class="chk-head">
+    <div><h1>Warehouse Inventory — Periodic Count Sheet</h1><div class="chk-sub">Shipments currently in warehouse (status: Arrived, not yet delivered)</div></div>
+    <div class="chk-meta"><div>Generated: <strong>${escHtml(generatedAt)}</strong></div><div>Generated by: <strong>${escHtml(generatedBy)}</strong></div><div>Count date: ____________________</div></div>
+  </div>
+  <div class="chk-summary">
+    <div class="chk-stat"><div class="n">${totalShipments}</div><div class="l">Shipments in warehouse</div></div>
+    <div class="chk-stat"><div class="n">${totalPieces.toLocaleString()}</div><div class="l">Pieces remaining</div></div>
+    <div class="chk-stat"><div class="n">${totalWeight.toLocaleString(undefined,{maximumFractionDigits:1})} kg</div><div class="l">Gross weight</div></div>
+    <div class="chk-stat"><div class="n">${noBayCount}</div><div class="l">Missing bay location</div></div>
+  </div>
+  <div class="chk-legend"><span class="tag tag-warn">No bay</span> = no bin/bay location on file &nbsp;&nbsp; <span class="tag tag-info">Partial</span> = some pieces already delivered, remainder still on hand &nbsp;&nbsp; Use the ☐ column to tick off each shipment as it is physically counted.</div>
+  <table>
+    <thead><tr><th>#</th><th>Bay</th><th>AWB</th><th>Flight</th><th>Date</th><th>Description</th><th>Consignee</th><th>Pcs On Hand</th><th>Weight (kg)</th><th>Flag</th><th>✓</th></tr></thead>
+    <tbody>${bodyRows}</tbody>
+  </table>
+  <div class="sign-row"><div class="sign">Counted by</div><div class="sign">Verified by</div><div class="sign">Date completed</div></div>
+  <footer>Report includes only shipments with status "Arrived" (physically received, not yet delivered) as of generation time. Total of ${totalShipments} shipments / ${totalPieces.toLocaleString()} pieces on hand.</footer>`;
+}
+
+function openInventoryCheckSheet(){
+  document.getElementById('checksheet-body').innerHTML=buildInventoryCheckSheetHtml();
+  document.getElementById('checksheet-overlay').classList.add('open');
+  document.body.classList.add('checksheet-active');
+}
+
+function closeInventoryCheckSheet(){
+  document.getElementById('checksheet-overlay').classList.remove('open');
+  document.body.classList.remove('checksheet-active');
+}
+
+function printInventoryCheckSheet(){
+  openInventoryCheckSheet();
+  setTimeout(()=>window.print(),50);
+}
+
 // ── REPORTS ───────────────────────────────────────────
 function reportFiltered(){
   const flight=(document.getElementById('rpt-flight')||{}).value?.trim().toLowerCase()||'';
@@ -3901,6 +4024,17 @@ resetInactivityTimer();
 <div id="inactivity-warning" style="display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--navy);color:white;padding:14px 20px;border-radius:var(--rl);box-shadow:0 8px 32px rgba(0,0,0,0.35);z-index:2000;font-size:13px;align-items:center;gap:14px;max-width:92vw;">
   <span>⏱ You'll be signed out in <strong id="inactivity-seconds">30</strong>s due to inactivity.</span>
   <button onclick="resetInactivityTimer()" style="background:var(--sky);color:white;border:none;border-radius:8px;padding:6px 14px;font-size:12px;font-weight:600;font-family:'Inter',sans-serif;cursor:pointer;white-space:nowrap;">Stay signed in</button>
+</div>
+
+<div id="checksheet-overlay">
+  <div id="checksheet-toolbar">
+    <div style="font-size:13px;font-weight:600;color:var(--navy);">📊 Inventory check sheet preview</div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn" onclick="window.print()">🖨 Print</button>
+      <button class="btn btn-sec" onclick="closeInventoryCheckSheet()">✕ Close</button>
+    </div>
+  </div>
+  <div id="checksheet-body"></div>
 </div>
 
 </body>
