@@ -31,6 +31,8 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 .nav button:hover:not(.active){background:var(--sky-light);}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:1.5rem;}
 .metric{background:white;border:1px solid var(--border);border-radius:var(--r);padding:.85rem 1rem;}
+.metric.clickable{cursor:pointer;transition:box-shadow .15s,border-color .15s;}
+.metric.clickable:hover{border-color:var(--it);box-shadow:0 2px 8px rgba(11,31,58,.1);}
 .metric .ml{font-size:11px;color:var(--ts);margin-bottom:3px;}
 .metric .mv{font-size:22px;font-weight:600;color:var(--tp);}
 .card{background:white;border:1px solid var(--border);border-radius:var(--rl);padding:1.25rem 1.5rem;margin-bottom:1rem;}
@@ -85,6 +87,11 @@ tr:hover td{background:var(--off);}
 .rpt-label{font-size:11px;color:var(--ts);}
 .rpt-val{font-size:18px;font-weight:600;margin-top:2px;}
 .loading{text-align:center;padding:2rem;color:var(--tm);font-size:13px;}
+/* Sticky actions column — keeps Edit/Delete/etc. reachable without having to
+   scroll a wide table all the way to the right on narrow screens. */
+td.act-cell,th.act-cell{position:sticky;right:0;background:white;z-index:2;max-width:none;overflow:visible;white-space:nowrap;border-left:1px solid var(--border);box-shadow:-6px 0 8px -6px rgba(11,31,58,.18);}
+.act-row{display:flex;gap:6px;flex-wrap:nowrap;justify-content:flex-end;}
+tr:hover td.act-cell{background:var(--off);}
 
 /* ── Inventory check sheet (inline, printable) ───────── */
 #checksheet-overlay{display:none;position:fixed;inset:0;background:#fff;z-index:1500;overflow-y:auto;}
@@ -161,6 +168,8 @@ tr:hover td{background:var(--off);}
     <div class="metric"><div class="ml">On-hand</div><div class="mv" id="m-arrived" style="color:var(--st)">—</div></div>
     <div class="metric"><div class="ml">Manifested</div><div class="mv" id="m-transit" style="color:var(--it)">—</div></div>
     <div class="metric"><div class="ml">Delivered</div><div class="mv" id="m-delivered" style="color:var(--pvt)">—</div></div>
+    <div class="metric clickable" onclick="showNotifyView('pending')" title="Jump to Shipments, filtered to these"><div class="ml">🔔 Not notified</div><div class="mv" id="m-notify-pending" style="color:var(--wt)">—</div></div>
+    <div class="metric clickable" onclick="showNotifyView('awaiting')" title="Jump to Shipments, filtered to these"><div class="ml">📣 Notified · awaiting pickup</div><div class="mv" id="m-notify-awaiting" style="color:var(--it)">—</div></div>
   </div>
 
   <!-- SHIPMENTS TAB -->
@@ -263,12 +272,17 @@ tr:hover td{background:var(--off);}
 
     <div class="card">
       <div class="card-title">📋 All shipments</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:8px;margin-bottom:8px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1fr auto;gap:8px;margin-bottom:8px;">
         <input type="text" id="cargo-search" oninput="filterCargo()" placeholder="Search AWB, consignee..." style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);background:var(--off);"/>
         <input type="text" id="filter-flight" oninput="filterCargo()" placeholder="Filter by flight no." style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);background:var(--off);"/>
         <input type="date" id="filter-date" onchange="filterCargo()" style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);background:var(--off);"/>
         <select id="filter-status" onchange="filterCargo()" style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);background:var(--off);">
           <option value="">All statuses</option><option>Manifested</option><option>Partially arrived</option><option>Arrived</option><option>In customs</option><option>Delivered</option>
+        </select>
+        <select id="filter-notify" onchange="filterCargo()" style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);background:var(--off);">
+          <option value="">All notification statuses</option>
+          <option value="pending">🔔 Not notified</option>
+          <option value="awaiting">📣 Notified, not yet collected</option>
         </select>
         <div style="display:flex;gap:8px;">
           <button onclick="clearFilters()" class="btn btn-sec" title="Clear filters">✕ Clear</button>
@@ -285,8 +299,8 @@ tr:hover td{background:var(--off);}
       <div id="filter-summary" style="font-size:12px;color:var(--ts);margin-bottom:.75rem;display:none;"></div>
       <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th>AWB</th><th>Consignee</th><th>Flight</th><th>Route</th><th>Manifested</th><th>On-hand</th><th>Weight</th><th>Status</th><th>Bay(s)</th><th></th><th></th><th></th></tr></thead>
-          <tbody id="cargo-table"><tr><td colspan="12" class="loading">Loading shipments...</td></tr></tbody>
+          <thead><tr><th>AWB</th><th>Consignee</th><th>Flight</th><th>Route</th><th>Manifested</th><th>On-hand</th><th>Weight</th><th>Status</th><th>Bay(s)</th><th class="act-cell"></th></tr></thead>
+          <tbody id="cargo-table"><tr><td colspan="10" class="loading">Loading shipments...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -307,7 +321,7 @@ tr:hover td{background:var(--off);}
       </div>
       <div style="overflow-x:auto;margin-bottom:1rem;">
         <table>
-          <thead><tr><th>AWB</th><th>Consignee</th><th>Flight</th><th>Manifested</th><th>Delivered</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>AWB</th><th>Consignee</th><th>Flight</th><th>Manifested</th><th>Delivered</th><th>Status</th><th class="act-cell"></th></tr></thead>
           <tbody id="del-shipments-table"><tr><td colspan="7" class="loading">Loading...</td></tr></tbody>
         </table>
       </div>
@@ -352,7 +366,7 @@ tr:hover td{background:var(--off);}
       </div>
       <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th>AWB</th><th>Consignee</th><th>Pieces delivered</th><th>Date delivered</th><th>Collected by</th><th>Collector ID</th><th></th></tr></thead>
+          <thead><tr><th>AWB</th><th>Consignee</th><th>Pieces delivered</th><th>Date delivered</th><th>Collected by</th><th>Collector ID</th><th class="act-cell"></th></tr></thead>
           <tbody id="deliveries-table"><tr><td colspan="7" class="loading">Loading...</td></tr></tbody>
         </table>
       </div>
@@ -421,8 +435,8 @@ tr:hover td{background:var(--off);}
       </div>
       <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th>Courier</th><th>MAWB</th><th>HAWB(s)</th><th>Consignee</th><th>Pcs</th><th>Weight</th><th>Commodity</th><th>Arrived</th><th>Days in storage</th><th>Free / Billable</th><th>Storage charge</th><th>Status</th><th></th><th></th><th></th><th></th></tr></thead>
-          <tbody id="storage-table"><tr><td colspan="16" class="loading">Loading...</td></tr></tbody>
+          <thead><tr><th>Courier</th><th>MAWB</th><th>HAWB(s)</th><th>Consignee</th><th>Pcs</th><th>Weight</th><th>Commodity</th><th>Arrived</th><th>Days in storage</th><th>Free / Billable</th><th>Storage charge</th><th>Status</th><th class="act-cell"></th></tr></thead>
+          <tbody id="storage-table"><tr><td colspan="13" class="loading">Loading...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -532,8 +546,8 @@ tr:hover td{background:var(--off);}
       <div class="sbar"><input type="text" id="fl-search" oninput="renderFlightsTable()" placeholder="Search by flight, date, route, registration..."/></div>
       <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th>Flight</th><th>Date</th><th>Registration</th><th>Route</th><th>Airline</th><th>ASYCUDA ref</th><th>Shipments</th><th></th><th></th><th></th></tr></thead>
-          <tbody id="flights-table"><tr><td colspan="10" class="loading">Loading flights...</td></tr></tbody>
+          <thead><tr><th>Flight</th><th>Date</th><th>Registration</th><th>Route</th><th>Airline</th><th>ASYCUDA ref</th><th>Shipments</th><th class="act-cell"></th></tr></thead>
+          <tbody id="flights-table"><tr><td colspan="8" class="loading">Loading flights...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -586,8 +600,8 @@ tr:hover td{background:var(--off);}
       </div>
       <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th>Customer</th><th>Contact</th><th>Phone</th><th>Email</th><th>Shipments</th><th>Manifested</th><th>Arrived</th><th>Delivered</th><th>Total weight</th><th></th><th></th></tr></thead>
-          <tbody id="customers-table"><tr><td colspan="11" class="loading">Loading...</td></tr></tbody>
+          <thead><tr><th>Customer</th><th>Contact</th><th>Phone</th><th>Email</th><th>Shipments</th><th>Manifested</th><th>Arrived</th><th>Delivered</th><th>Total weight</th><th class="act-cell"></th></tr></thead>
+          <tbody id="customers-table"><tr><td colspan="10" class="loading">Loading...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -604,8 +618,8 @@ tr:hover td{background:var(--off);}
       </div>
       <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th>AWB</th><th>Consignee</th><th>Flight</th><th>Status at deletion</th><th>Deleted on</th><th>Expires</th><th></th><th></th></tr></thead>
-          <tbody id="bin-table"><tr><td colspan="8" class="loading">Loading...</td></tr></tbody>
+          <thead><tr><th>AWB</th><th>Consignee</th><th>Flight</th><th>Status at deletion</th><th>Deleted on</th><th>Expires</th><th class="act-cell"></th></tr></thead>
+          <tbody id="bin-table"><tr><td colspan="7" class="loading">Loading...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -619,8 +633,8 @@ tr:hover td{background:var(--off);}
       <button class="btn" onclick="openUserModal()" style="margin-bottom:1.25rem;">+ Add new user</button>
       <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Created</th><th></th><th></th></tr></thead>
-          <tbody id="users-table"><tr><td colspan="6" class="loading">Loading...</td></tr></tbody>
+          <thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Created</th><th class="act-cell"></th></tr></thead>
+          <tbody id="users-table"><tr><td colspan="5" class="loading">Loading...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -966,6 +980,11 @@ tr:hover td{background:var(--off);}
       <div class="fgrp"><label>Email</label><input id="ntf-email" type="email" placeholder="e.g. jane@example.com"/></div>
     </div>
     <div class="fgrp" style="margin-bottom:.75rem;">
+      <label>Person notified</label>
+      <input id="ntf-person" placeholder="Name of person you contacted"/>
+      <span class="hint">Who you actually reached — defaults to the consignee, but edit it if you spoke to someone else (e.g. an office contact).</span>
+    </div>
+    <div class="fgrp" style="margin-bottom:.75rem;">
       <label>Message</label>
       <textarea id="ntf-msg-text" rows="4" style="padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);resize:vertical;"></textarea>
       <span class="hint">Edit as needed — this is sent as-is through whichever channel you pick below.</span>
@@ -992,7 +1011,7 @@ tr:hover td{background:var(--off);}
     <div style="font-size:12px;color:var(--ts);margin-bottom:1rem;">Click a shipment to open its notify panel and send via WhatsApp, SMS, or email. Already-notified shipments are marked below.</div>
     <div style="overflow-x:auto;">
       <table>
-        <thead><tr><th>AWB</th><th>Consignee</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>AWB</th><th>Consignee</th><th>Status</th><th class="act-cell"></th></tr></thead>
         <tbody id="ntf-fl-rows"></tbody>
       </table>
     </div>
@@ -1084,7 +1103,7 @@ async function loadCargos(){
     buildCollectorIndex();
     if(document.getElementById('storage-table'))renderStorageTable(); // keep MAWB→arrival sync indicators current
   }
-  catch(e){document.getElementById('cargo-table').innerHTML='<tr><td colspan="12" style="text-align:center;color:#C0392B;padding:1.5rem;">Could not connect to server. Make sure server.py is running.</td></tr>';}
+  catch(e){document.getElementById('cargo-table').innerHTML='<tr><td colspan="10" style="text-align:center;color:#C0392B;padding:1.5rem;">Could not connect to server. Make sure server.py is running.</td></tr>';}
 }
 
 // ── KNOWN COLLECTORS (autofill ID for repeat collectors) ──
@@ -1126,6 +1145,17 @@ function updateMetrics(){
   document.getElementById('m-arrived').textContent=cargos.filter(c=>c.status==='Arrived'||c.status==='Partially arrived').length;
   document.getElementById('m-transit').textContent=cargos.filter(c=>c.status==='Manifested').length;
   document.getElementById('m-delivered').textContent=cargos.filter(c=>c.status==='Delivered').length;
+  document.getElementById('m-notify-pending').textContent=cargos.filter(c=>!c.notif_date&&c.status!=='Delivered').length;
+  document.getElementById('m-notify-awaiting').textContent=cargos.filter(c=>c.notif_date&&c.status!=='Delivered').length;
+}
+
+// Jumps to the Shipments tab with the Notification filter pre-set — used by the
+// "Not notified" / "Notified · awaiting pickup" metric cards.
+function showNotifyView(kind){
+  showTab('cargo');
+  document.getElementById('filter-notify').value=kind;
+  filterCargo();
+  document.getElementById('cargo-table').scrollIntoView({behavior:'smooth',block:'center'});
 }
 
 // ── TABLE ─────────────────────────────────────────────
@@ -1151,7 +1181,7 @@ function legsForCargo(c){
 
 function renderTable(data,overdueDays){
   const tb=document.getElementById('cargo-table');
-  if(!data.length){tb.innerHTML='<tr><td colspan="12" style="text-align:center;color:var(--tm);padding:1.5rem;">No shipments found.</td></tr>';return;}
+  if(!data.length){tb.innerHTML='<tr><td colspan="10" style="text-align:center;color:var(--tm);padding:1.5rem;">No shipments found.</td></tr>';return;}
   const asOf=todayISO();
   // Business days elapsed since arrival — skips weekends (and any logged holidays),
   // same rule the Courier Storage tab uses, via businessDaysElapsed().
@@ -1171,6 +1201,7 @@ function renderTable(data,overdueDays){
     const rowOverdue=!!(overdueDays&&maxDays>overdueDays);
     const daysTag=maxDays>0?`<div style="font-size:10px;color:${rowOverdue?'var(--wt)':'var(--tm)'};">${maxDays} business day${maxDays!==1?'s':''} in warehouse</div>`:'';
     const rowStyle=rowOverdue?'background:var(--wbg);':'';
+    const notifyTag=c.status==='Delivered'?'':(c.notif_date?`<div style="font-size:10px;color:var(--it);margin-top:2px;">📣 Notified ${formatDate(c.notif_date)}</div>`:`<div style="font-size:10px;color:var(--wt);margin-top:2px;">🔔 Not notified</div>`);
 
     const flightCell=multiLeg
       ? `<div>${legs[0].flight||'—'}·${formatDate(legs[0].eta)}</div><button type="button" onclick="toggleLegsDetail('${c.awb}')" id="legs-toggle-${safeAwb}" style="margin-top:3px;font-size:10px;padding:2px 7px;border:1px solid #B0C8F0;border-radius:999px;background:#EEF4FF;color:#1A3A8F;cursor:pointer;">✈ ${legs.length} flights ▾</button>`
@@ -1183,11 +1214,13 @@ function renderTable(data,overdueDays){
       <td>${flightCell}</td><td>${routeCell}</td>
       <td>${c.pcs_manifested}</td><td>${c.pcs_received!=null?Math.max(0,(c.pcs_received||0)-(c.pcs_delivered||0)):'—'}</td>
       <td>${weightHtml}</td>
-      <td><span class="badge ${badgeCls(c.status)}">${c.status}</span>${c.status==='Delivered'?`<div style="font-size:10px;color:var(--pvt);margin-top:2px;">${c.pcs_delivered} pcs·${formatDate(c.date_delivered)}${c.collector_name?` · ${c.collector_name}`:''}</div>`:''}${c.status==='In customs'?`<div style="font-size:10px;color:var(--ct);margin-top:2px;">Moved ${formatDate(c.customs_removed_date)}${c.customs_removed_note?` · ${c.customs_removed_note}`:''}</div>`:''}${daysTag}</td>
+      <td><span class="badge ${badgeCls(c.status)}">${c.status}</span>${c.status==='Delivered'?`<div style="font-size:10px;color:var(--pvt);margin-top:2px;">${c.pcs_delivered} pcs·${formatDate(c.date_delivered)}${c.collector_name?` · ${c.collector_name}`:''}</div>`:''}${c.status==='In customs'?`<div style="font-size:10px;color:var(--ct);margin-top:2px;">Moved ${formatDate(c.customs_removed_date)}${c.customs_removed_note?` · ${c.customs_removed_note}`:''}</div>`:''}${notifyTag}${daysTag}</td>
       <td>${baysHtml}</td>
-      <td><button class="btn-edit" style="color:var(--it);border-color:#B8DFC6;" onclick="openNotify('${c.awb}')">📣 Notify</button></td>
-      <td><button class="btn-edit" onclick="openEdit('${c.awb}')">✏️ Edit</button></td>
-      <td><button class="btn-del" onclick="deleteCargo('${c.awb}')">🗑</button></td>
+      <td class="act-cell"><div class="act-row">
+        <button class="btn-edit" style="color:var(--it);border-color:#B8DFC6;" onclick="openNotify('${c.awb}')">📣 Notify</button>
+        <button class="btn-edit" onclick="openEdit('${c.awb}')">✏️ Edit</button>
+        <button class="btn-del" onclick="deleteCargo('${c.awb}')">🗑</button>
+      </div></td>
     </tr>`;
 
     if(multiLeg){
@@ -1204,7 +1237,7 @@ function renderTable(data,overdueDays){
           ${lDays>0?`<div style="color:var(--tm);">${lDays} business day${lDays!==1?'s':''} in warehouse</div>`:''}
         </div>`;
       }).join('');
-      row+=`<tr id="legs-detail-${safeAwb}" style="display:none;background:var(--off);"><td colspan="12" style="padding:4px 16px;">${legsHtml}</td></tr>`;
+      row+=`<tr id="legs-detail-${safeAwb}" style="display:none;background:var(--off);"><td colspan="10" style="padding:4px 16px;">${legsHtml}</td></tr>`;
     }
     return row;
   }).join('');
@@ -1215,6 +1248,7 @@ function filterCargo(){
   const flight=document.getElementById('filter-flight').value.toLowerCase().trim();
   const date=document.getElementById('filter-date').value;
   const status=document.getElementById('filter-status').value;
+  const notify=document.getElementById('filter-notify').value;
   const overdueDays=parseInt(document.getElementById('filter-overdue-days').value);
   const asOf=todayISO();
   const filtered=cargos.filter(c=>{
@@ -1223,6 +1257,7 @@ function filterCargo(){
     const mF=!flight||(legs.length?legs.some(l=>(l.flight||'').toLowerCase().includes(flight)):c.flight.toLowerCase().includes(flight));
     const mD=!date||(legs.length?legs.some(l=>l.eta===date):c.eta===date);
     const mS=!status||c.status===status;
+    const mN=!notify||(notify==='pending'?(!c.notif_date&&c.status!=='Delivered'):(!!c.notif_date&&c.status!=='Delivered'));
     let mO=true;
     if(!isNaN(overdueDays)&&overdueDays>0){
       if(c.status!=='Arrived'&&c.status!=='Partially arrived')return false;
@@ -1230,7 +1265,7 @@ function filterCargo(){
       // Business days elapsed (weekends/holidays excluded) — same rule as the free-storage window.
       mO=arrivedDates.some(d=>businessDaysElapsed(d,asOf)>overdueDays);
     }
-    return mQ&&mF&&mD&&mS&&mO;
+    return mQ&&mF&&mD&&mS&&mN&&mO;
   });
   renderTable(filtered,!isNaN(overdueDays)&&overdueDays>0?overdueDays:null);
   const summary=document.getElementById('filter-summary');
@@ -1238,6 +1273,7 @@ function filterCargo(){
   if(flight)parts.push(`Flight: <strong>${flight.toUpperCase()}</strong>`);
   if(date)parts.push(`Date: <strong>${date}</strong>`);
   if(status)parts.push(`Status: <strong>${status}</strong>`);
+  if(notify)parts.push(`Notification: <strong>${notify==='pending'?'Not notified':'Notified, not yet collected'}</strong>`);
   if(!isNaN(overdueDays)&&overdueDays>0)parts.push(`<span style="color:var(--wt);">⚠ Overdue >${overdueDays} business days: <strong>${filtered.length} shipment${filtered.length!==1?'s':''}</strong></span>`);
   if(parts.length){summary.innerHTML=`Showing ${filtered.length} of ${cargos.length} — ${parts.join(' · ')}`;summary.style.display='block';}
   else summary.style.display='none';
@@ -1246,6 +1282,7 @@ function filterCargo(){
 function clearFilters(){
   ['cargo-search','filter-flight','filter-date','filter-overdue-days'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('filter-status').value='';
+  document.getElementById('filter-notify').value='';
   document.getElementById('filter-summary').style.display='none';
   renderTable(cargos);
 }
@@ -1868,7 +1905,7 @@ function renderDeliveryShipmentsTable(){
       <td>${manifested}</td>
       <td>${pcsDisplay}</td>
       <td><span class="badge ${badgeCls(c.status)}">${c.status}</span>${delivered>0&&c.status!=='Delivered'?`<div style="font-size:10px;color:var(--wt);">${remaining} remaining</div>`:''}</td>
-      <td><button class="btn btn-sec" style="font-size:11px;padding:4px 10px;" onclick="selectForDelivery('${c.awb}')">Select</button></td>
+      <td class="act-cell"><button class="btn btn-sec" style="font-size:11px;padding:4px 10px;" onclick="selectForDelivery('${c.awb}')">Select</button></td>
     </tr>`;
   }).join('');
 }
@@ -2197,7 +2234,7 @@ function renderDeliveriesTable(){
       <td>${formatDate(c.date_delivered)}</td>
       <td>${c.collector_name||'—'}</td>
       <td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${c.collector_id||'—'}</td>
-      <td>${historyBtn}</td>
+      <td class="act-cell">${historyBtn}</td>
     </tr>${historyRow}`;
   }).join('');
 }
@@ -2207,13 +2244,13 @@ function renderFlightsTable(){
   const tb=document.getElementById('flights-table');if(!tb)return;
   const q=(document.getElementById('fl-search')||{}).value||'';
   const filtered=flights.filter(f=>!q||f.flight.toLowerCase().includes(q.toLowerCase())||f.date.includes(q)||(f.origin+f.dest).toLowerCase().includes(q.toLowerCase())||(f.airline||'').toLowerCase().includes(q.toLowerCase())||(f.registration||'').toLowerCase().includes(q.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date));
-  if(!filtered.length){tb.innerHTML='<tr><td colspan="10" style="text-align:center;color:var(--tm);padding:1.5rem;">No flights found.</td></tr>';return;}
+  if(!filtered.length){tb.innerHTML='<tr><td colspan="8" style="text-align:center;color:var(--tm);padding:1.5rem;">No flights found.</td></tr>';return;}
   tb.innerHTML=filtered.map(f=>{
     const shipCount=cargos.filter(c=>legsForCargo(c).some(l=>l.flight===f.flight&&l.eta===f.date)).length;
     const manifestedCount=cargos.filter(c=>legsForCargo(c).some(l=>l.flight===f.flight&&l.eta===f.date&&l.status==='Manifested')).length;
     const arriveBtn=manifestedCount>0?`<button class="btn-edit" style="color:var(--st);border-color:#B8DFC6;" onclick="openArriveAll('${f.flight}','${f.date}')">📥 Arrive all (${manifestedCount})</button>`:'';
     const notifyBtn=manifestedCount>0?`<button class="btn-edit" style="color:var(--it);border-color:#B8DFC6;" onclick="openNotifyFlight('${f.flight}','${f.date}')">📣 Notify (${manifestedCount})</button>`:'';
-    return `<tr><td style="font-weight:500;">${f.flight}</td><td>${formatDate(f.date)}</td><td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${f.registration||'—'}</td><td>${f.origin}→${f.dest}</td><td>${f.airline||'—'}</td><td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${f.asycuda||'—'}</td><td><span class="badge b-t">${shipCount} shipment${shipCount!==1?'s':''}</span></td><td style="display:flex;gap:6px;flex-wrap:wrap;">${arriveBtn}${notifyBtn}</td><td><button class="btn-edit" onclick="openFlightEdit('${f.flight}','${f.date}')">✏️ Edit</button></td><td><button class="btn-del" onclick="deleteFlight('${f.flight}','${f.date}')">🗑</button></td></tr>`;
+    return `<tr><td style="font-weight:500;">${f.flight}</td><td>${formatDate(f.date)}</td><td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${f.registration||'—'}</td><td>${f.origin}→${f.dest}</td><td>${f.airline||'—'}</td><td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${f.asycuda||'—'}</td><td><span class="badge b-t">${shipCount} shipment${shipCount!==1?'s':''}</span></td><td class="act-cell"><div class="act-row">${arriveBtn}${notifyBtn}<button class="btn-edit" onclick="openFlightEdit('${f.flight}','${f.date}')">✏️ Edit</button><button class="btn-del" onclick="deleteFlight('${f.flight}','${f.date}')">🗑</button></div></td></tr>`;
   }).join('');
 }
 
@@ -2442,6 +2479,7 @@ function openNotify(awb){
   document.getElementById('ntf-label').textContent=c.awb+' · '+(c.cname||'');
   document.getElementById('ntf-phone').value=phone;
   document.getElementById('ntf-email').value=email;
+  document.getElementById('ntf-person').value=c.cname||'';
   document.getElementById('ntf-msg-text').value=notifyDefaultMessage(c);
   const prevEl=document.getElementById('ntf-prev');
   prevEl.textContent=c.notif_date?`Last notified ${formatDate(c.notif_date)} via ${c.notif_method||'—'}${c.notif_person?' by '+c.notif_person:''}.`:'Not yet notified for this shipment.';
@@ -2480,9 +2518,10 @@ async function sendNotify(channel){
 async function logNotification(channel){
   if(!notifyingAwb)return;
   const methodLabel={whatsapp:'WhatsApp',sms:'SMS',email:'Email'}[channel]||channel;
+  const person=document.getElementById('ntf-person').value.trim();
   const statusEl=document.getElementById('ntf-status');
   try{
-    await fetch('/api/shipments/'+encodeURIComponent(notifyingAwb),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({notif_date:todayISO(),notif_method:methodLabel,notif_person:currentUsername||null})});
+    await fetch('/api/shipments/'+encodeURIComponent(notifyingAwb),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({notif_date:todayISO(),notif_method:methodLabel,notif_person:person||null})});
     await loadCargos();
     statusEl.className='fmsg fmsg-ok';
     statusEl.textContent=`Logged as notified via ${methodLabel} today.`;
@@ -2528,7 +2567,7 @@ function renderNotifyFlightRows(){
       <td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${c.awb}</td>
       <td>${c.cname||'—'}</td>
       <td>${notifiedTag}</td>
-      <td><button class="btn-edit" style="color:var(--it);border-color:#B8DFC6;" onclick="openNotify('${c.awb}')">📣 Notify</button></td>
+      <td class="act-cell"><button class="btn-edit" style="color:var(--it);border-color:#B8DFC6;" onclick="openNotify('${c.awb}')">📣 Notify</button></td>
     </tr>`;
   }).join('');
 }
@@ -2884,7 +2923,7 @@ function renderStorageTable(){
     const hay=[it.courier,it.mawb,hawbsList(it).join(' '),it.consignee].join(' ').toLowerCase();
     return hay.includes(q);
   }).sort((a,b)=>(a.date_arrived||'').localeCompare(b.date_arrived||''));
-  if(!filtered.length){tb.innerHTML='<tr><td colspan="16" style="text-align:center;color:var(--tm);padding:1.5rem;">No courier shipments found.</td></tr>';return;}
+  if(!filtered.length){tb.innerHTML='<tr><td colspan="13" style="text-align:center;color:var(--tm);padding:1.5rem;">No courier shipments found.</td></tr>';return;}
   tb.innerHTML=filtered.map(it=>{
     const s=computeStorage(it);
     const released=(it.status==='Released');
@@ -2917,10 +2956,12 @@ function renderStorageTable(){
       <td>${s.freeDays} free / ${s.billableDays} billable</td>
       <td style="font-weight:600;color:${chargeColor};">J$${s.charge.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td>${statusBadge}</td>
-      <td>${releaseBtn}</td>
-      <td><button class="btn-edit" onclick="openStorageEdit('${it.id}')">✏️ Edit</button></td>
-      <td><button class="btn-edit" onclick="printStorageInvoice('${it.id}')" title="Print invoice">🖨</button></td>
-      <td><button class="btn-del" onclick="quickDeleteStorage('${it.id}')">🗑</button></td>
+      <td class="act-cell"><div class="act-row">
+        ${releaseBtn}
+        <button class="btn-edit" onclick="openStorageEdit('${it.id}')">✏️ Edit</button>
+        <button class="btn-edit" onclick="printStorageInvoice('${it.id}')" title="Print invoice">🖨</button>
+        <button class="btn-del" onclick="quickDeleteStorage('${it.id}')">🗑</button>
+      </div></td>
     </tr>`;
   }).join('');
 }
@@ -3158,12 +3199,12 @@ function renderBinTable(){
   const q=(document.getElementById('bin-search')||{}).value||'';
   const today=new Date();
   const filtered=binItems.filter(b=>!q||(b.awb||'').toLowerCase().includes(q.toLowerCase())||(b.cname||'').toLowerCase().includes(q.toLowerCase())||(b.flight||'').toLowerCase().includes(q.toLowerCase()));
-  if(!filtered.length){tb.innerHTML='<tr><td colspan="8" style="text-align:center;color:var(--tm);padding:1.5rem;">Recycle bin is empty.</td></tr>';return;}
+  if(!filtered.length){tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--tm);padding:1.5rem;">Recycle bin is empty.</td></tr>';return;}
   tb.innerHTML=filtered.map(b=>{
     const deleted=new Date(b.deleted_at);const expires=new Date(b.deleted_at);expires.setDate(expires.getDate()+30);
     const daysLeft=Math.ceil((expires-today)/(1000*60*60*24));
     const expireStyle=daysLeft<=7?'color:var(--dt);font-weight:500;':'color:var(--ts);';
-    return `<tr><td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${b.awb}</td><td>${b.cname||'—'}</td><td>${b.flight||'—'}</td><td><span class="badge ${badgeCls(b.status)}">${b.status||'—'}</span></td><td style="font-size:12px;">${formatDate(deleted)}</td><td style="font-size:12px;${expireStyle}">${daysLeft>0?daysLeft+' days':'Expired'}</td><td><button class="btn-edit" onclick="restoreFromBin('${b.awb}')">↩ Restore</button></td><td><button class="btn-del" onclick="permanentDelete('${b.awb}')">🗑</button></td></tr>`;
+    return `<tr><td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${b.awb}</td><td>${b.cname||'—'}</td><td>${b.flight||'—'}</td><td><span class="badge ${badgeCls(b.status)}">${b.status||'—'}</span></td><td style="font-size:12px;">${formatDate(deleted)}</td><td style="font-size:12px;${expireStyle}">${daysLeft>0?daysLeft+' days':'Expired'}</td><td class="act-cell"><div class="act-row"><button class="btn-edit" onclick="restoreFromBin('${b.awb}')">↩ Restore</button><button class="btn-del" onclick="permanentDelete('${b.awb}')">🗑</button></div></td></tr>`;
   }).join('');
 }
 
@@ -3233,10 +3274,10 @@ async function loadUsers(){
 
 async function renderUsersTable(){
   const tb=document.getElementById('users-table');if(!tb)return;
-  tb.innerHTML='<tr><td colspan="6" class="loading">Loading...</td></tr>';
+  tb.innerHTML='<tr><td colspan="5" class="loading">Loading...</td></tr>';
   await loadUsers();
   if(!users.length){
-    tb.innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--tm);padding:1.5rem;">No users found.</td></tr>';
+    tb.innerHTML='<tr><td colspan="5" style="text-align:center;color:var(--tm);padding:1.5rem;">No users found.</td></tr>';
     return;
   }
   tb.innerHTML=users.map(u=>{
@@ -3248,8 +3289,7 @@ async function renderUsersTable(){
       <td>${roleBadge}</td>
       <td>${statusBadge}</td>
       <td>${created}</td>
-      <td><button class="btn-edit" onclick="openUserEditModal('${u.username.replace(/'/g,"\\'")}')">Edit</button></td>
-      <td><button class="btn-del" onclick="deleteUser('${u.username.replace(/'/g,"\\'")}')">Delete</button></td>
+      <td class="act-cell"><div class="act-row"><button class="btn-edit" onclick="openUserEditModal('${u.username.replace(/'/g,"\\'")}')">Edit</button><button class="btn-del" onclick="deleteUser('${u.username.replace(/'/g,"\\'")}')">Delete</button></div></td>
     </tr>`;
   }).join('');
 }
@@ -3392,7 +3432,7 @@ function renderCustomersTable(){
   rows.sort((a,b)=>a.company.localeCompare(b.company));
 
   if(!rows.length){
-    tb.innerHTML='<tr><td colspan="11" style="text-align:center;color:var(--tm);padding:1.5rem;">No customers found.</td></tr>';
+    tb.innerHTML='<tr><td colspan="10" style="text-align:center;color:var(--tm);padding:1.5rem;">No customers found.</td></tr>';
     return;
   }
 
@@ -3420,8 +3460,7 @@ function renderCustomersTable(){
       <td>${stats.arrived}</td>
       <td>${stats.delivered}</td>
       <td>${weightStr}</td>
-      <td>${editBtn}</td>
-      <td>${delBtn}</td>
+      <td class="act-cell"><div class="act-row">${editBtn}${delBtn}</div></td>
     </tr>`;
   }).join('');
 }
