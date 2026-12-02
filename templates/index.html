@@ -1615,6 +1615,21 @@ async function addCargo(){
     const pd=g('f-pcs-del'),dd=g('f-date-del');
     if(!pd||isNaN(parseInt(pd))||parseInt(pd)<0){document.getElementById('f-pcs-del').classList.add('invalid');showErr('err-pcs-del','Pieces delivered is required.');errors.push('Pieces delivered');}
     if(!dd){document.getElementById('f-date-del').classList.add('invalid');showErr('err-date-del','Date delivered is required.');errors.push('Date delivered');}
+    // A shipment can only be marked Delivered once every manifested piece is
+    // accounted for — otherwise it must stay Arrived until the remainder is
+    // recorded via the Delivery tab (same rule the Edit form enforces).
+    if(pd&&!isNaN(parseInt(pd))){
+      const deliveredPd=parseInt(pd);
+      if(deliveredPd>totalPcs){
+        document.getElementById('f-pcs-del').classList.add('invalid');
+        showErr('err-pcs-del',`Cannot deliver more pieces (${deliveredPd}) than the shipment total (${totalPcs}).`);
+        errors.push('Pieces delivered count');
+      } else if(deliveredPd<totalPcs){
+        document.getElementById('f-pcs-del').classList.add('invalid');
+        showErr('err-pcs-del',`All ${totalPcs} total pieces must be delivered before status can be set to Delivered. Use the Delivery tab for partial deliveries.`);
+        errors.push('Pieces delivered count');
+      }
+    }
   }
 
   if(errors.length>0){msgEl.className='fmsg fmsg-err';msgEl.textContent=`Please fix ${errors.length} missing or invalid issue(s): ${errors.join(' · ')}`;msgEl.style.display='block';return;}
@@ -2030,10 +2045,16 @@ async function saveDelivery(){
 
     if(foundHawb){
       // ── HAWB delivery ──────────────────────────────
-      // Validate pieces against this HAWB's manifested count
+      // House AWBs are delivered as a whole — a HAWB can only be marked
+      // delivered once every one of its manifested pieces is accounted for.
       if(pcsInt > foundHawb.pcs){
         msgEl.className='fmsg fmsg-err';
         msgEl.textContent=`Cannot deliver ${pcsInt} pieces — this House AWB only has ${foundHawb.pcs} pieces manifested.`;
+        msgEl.style.display='block';return;
+      }
+      if(pcsInt < foundHawb.pcs){
+        msgEl.className='fmsg fmsg-err';
+        msgEl.textContent=`House AWB ${awbInput} has ${foundHawb.pcs} pieces manifested — all ${foundHawb.pcs} must be delivered together. Only ${pcsInt} ${pcsInt===1?'was':'were'} entered.`;
         msgEl.style.display='block';return;
       }
       // Mark this HAWB as delivered
