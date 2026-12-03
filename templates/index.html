@@ -217,7 +217,7 @@ tr:hover td.act-cell{background:var(--off);}
           </select><span id="err-type" class="ferr"></span>
         </div>
         <div class="fgrp"><label>Total pieces (whole shipment) <span class="rs">*</span></label><input id="f-total-pcs" type="number" placeholder="1" class="req" oninput="updateLegTotals()"/><span class="hint">Sum of pieces across all flights below cannot exceed this</span><span id="err-total-pcs" class="ferr"></span></div>
-        <div class="fgrp"><label>Gross weight (kg) <span class="rs">*</span></label><input id="f-gw" type="number" placeholder="0.00" class="req"/><span id="err-gw" class="ferr"></span></div>
+        <div class="fgrp"><label>Total gross weight (kg) <span class="rs">*</span></label><input id="f-gw" type="number" placeholder="0.00" class="req" oninput="updateLegTotals()"/><span class="hint">Sum of weight transported across all flights below cannot exceed this</span><span id="err-gw" class="ferr"></span></div>
         <div class="fgrp"><label>Chargeable weight (kg)</label><input id="f-cw" type="number" placeholder="0.00"/></div>
       </div>
 
@@ -827,7 +827,7 @@ tr:hover td.act-cell{background:var(--off);}
         <select id="e-type"><option value="General">General</option><option>Perishable</option><option>Dangerous goods</option><option>Live animals</option><option>Valuables</option><option>Human remains</option><option>Vulnerable</option></select>
       </div>
       <div class="fgrp"><label>Total pieces (whole shipment) <span class="rs">*</span></label><input id="e-total-pcs" type="number" class="req" oninput="updateLegTotals('e-legs-wrap')"/><span class="hint">Sum of pieces across all flights below cannot exceed this</span><span id="eerr-total-pcs" class="ferr"></span></div>
-      <div class="fgrp"><label>Gross weight (kg) <span class="rs">*</span></label><input id="e-gw" type="number" class="req"/><span id="eerr-gw" class="ferr"></span></div>
+      <div class="fgrp"><label>Total gross weight (kg) <span class="rs">*</span></label><input id="e-gw" type="number" class="req" oninput="updateLegTotals('e-legs-wrap')"/><span class="hint">Sum of weight transported across all flights below cannot exceed this</span><span id="eerr-gw" class="ferr"></span></div>
       <div class="fgrp"><label>Chargeable weight (kg)</label><input id="e-cw" type="number"/></div>
       <div class="fgrp" style="grid-column:1/-1;">
         <label>Remarks</label>
@@ -1174,7 +1174,7 @@ function cssEscape(s){return String(s).replace(/[^a-zA-Z0-9_-]/g,'_');}
 function legsForCargo(c){
   return (Array.isArray(c.legs)&&c.legs.length)?c.legs:[{
     flight:c.flight,eta:c.eta,registration:c.registration,airline:c.airline,pol:c.pol,pod:c.pod,asycuda:c.asycuda,
-    pcs_manifested:c.pcs_manifested,status:c.status,pcs_received:c.pcs_received,
+    pcs_manifested:c.pcs_manifested,gw:c.gw,status:c.status,pcs_received:c.pcs_received,
     bay:(c.bays&&c.bays[0]&&c.bays[0].location)||null
   }];
 }
@@ -1231,6 +1231,7 @@ function renderTable(data,overdueDays){
           <div style="min-width:130px;">${l.flight||'—'} · ${formatDate(l.eta)}</div>
           <div style="min-width:70px;">${l.pol||'—'}→${l.pod||'—'}</div>
           <div style="min-width:100px;">${l.pcs_manifested||0} pcs manifested</div>
+          <div style="min-width:90px;">${l.gw!=null&&l.gw!==''?`${parseFloat(l.gw).toFixed(2)} kg`:'—'}</div>
           <div><span class="badge ${badgeCls(l.status)}" style="font-size:10px;">${l.status}</span></div>
           ${l.status==='Arrived'?`<div>${l.pcs_received||0} received</div>`:''}
           ${l.bay?`<div>Bay: ${l.bay}</div>`:''}
@@ -1324,6 +1325,7 @@ function addLegRow(wrapId,prefill){
       <div class="fgrp"><label style="font-size:11px;color:var(--ts);">Airline <span class="rs">*</span></label><input type="text" class="leg-airline" value="IBC Airways" style="${inStyle}" placeholder="IBC Airways"/></div>
       <div class="fgrp leg-asycuda-wrap" style="display:none;grid-column:1/-1;"><label style="font-size:11px;color:var(--ts);">ASYCUDA reference number</label><input type="text" class="leg-asycuda" style="${inStyle}" placeholder="e.g. JMKIN-2026-1514"/></div>
       <div class="fgrp"><label style="font-size:11px;color:var(--ts);">Pieces Manifested <span class="rs">*</span></label><input type="number" class="leg-pcs" oninput="updateLegTotals('${wrapId}')" style="${inStyle}" placeholder="0"/></div>
+      <div class="fgrp"><label style="font-size:11px;color:var(--ts);">Weight transported (kg)</label><input type="number" step="0.01" class="leg-weight" oninput="updateLegTotals('${wrapId}')" style="${inStyle}" placeholder="0.00"/></div>
       <div class="fgrp"><label style="font-size:11px;color:var(--ts);">Status <span class="rs">*</span></label>
         <select class="leg-status" onchange="toggleLegArrived(this)" style="${inStyle}">
           <option>Manifested</option><option>Arrived</option>
@@ -1345,6 +1347,7 @@ function addLegRow(wrapId,prefill){
   }
   renumberLegs(wrapId);
   autofillLegPcs(row,wrapId);
+  autofillLegWeight(row,wrapId);
 }
 
 function legsPrefix(wrapId){return wrapId.replace('-legs-wrap','');}
@@ -1364,6 +1367,24 @@ function autofillLegPcs(row,wrapId){
     rows.forEach(r=>{if(r!==row)allocated+=parseInt(r.querySelector('.leg-pcs').value)||0;});
     const remaining=Math.max(0,total-allocated);
     row.querySelector('.leg-pcs').value=remaining;
+  }
+}
+
+// Prefill a leg's Weight transported from the Total gross weight field, the
+// same way autofillLegPcs handles pieces.
+function autofillLegWeight(row,wrapId){
+  const totalEl=document.getElementById(legsPrefix(wrapId)+'-gw');
+  if(!totalEl)return;
+  const total=parseFloat(totalEl.value)||0;
+  if(total<=0)return;
+  const rows=document.querySelectorAll('#'+wrapId+' .leg-row');
+  if(rows.length===1){
+    row.querySelector('.leg-weight').value=total;
+  }else{
+    let allocated=0;
+    rows.forEach(r=>{if(r!==row)allocated+=parseFloat(r.querySelector('.leg-weight').value)||0;});
+    const remaining=Math.max(0,total-allocated);
+    row.querySelector('.leg-weight').value=remaining?remaining.toFixed(2):'';
   }
 }
 
@@ -1420,9 +1441,21 @@ function updateLegTotals(wrapId){
   let sum=0;
   document.querySelectorAll('#'+wrapId+' .leg-pcs').forEach(i=>{sum+=parseInt(i.value)||0;});
   const over=total>0&&sum>total;
-  msgEl.textContent=total>0?`Allocated ${sum} of ${total} piece${total!==1?'s':''}${over?' — exceeds shipment total!':''}`:`Allocated ${sum} piece${sum!==1?'s':''} across flight(s)`;
-  msgEl.style.color=over?'#C0392B':'var(--ts)';
-  msgEl.style.fontWeight=over?'600':'400';
+  const pcsMsg=total>0?`Allocated ${sum} of ${total} piece${total!==1?'s':''}${over?' — exceeds shipment total!':''}`:`Allocated ${sum} piece${sum!==1?'s':''} across flight(s)`;
+
+  // Mirror the same allocation check for weight, against the Total gross weight field.
+  const totalWEl=document.getElementById(prefix+'-gw');
+  const totalW=totalWEl?(parseFloat(totalWEl.value)||0):0;
+  if(totalW>0&&rows.length===1){const soloW=rows[0].querySelector('.leg-weight');if(soloW)soloW.value=totalW;}
+  let sumW=0;
+  document.querySelectorAll('#'+wrapId+' .leg-weight').forEach(i=>{sumW+=parseFloat(i.value)||0;});
+  const overW=totalW>0&&sumW>totalW+0.001;
+  const wMsg=totalW>0?`${sumW.toFixed(2)} of ${totalW.toFixed(2)} kg allocated${overW?' — exceeds total weight!':''}`:`${sumW.toFixed(2)} kg allocated across flight(s)`;
+
+  msgEl.textContent=`${pcsMsg} · ${wMsg}`;
+  const anyOver=over||overW;
+  msgEl.style.color=anyOver?'#C0392B':'var(--ts)';
+  msgEl.style.fontWeight=anyOver?'600':'400';
 }
 
 function populateLegs(wrapId,legs){
@@ -1433,6 +1466,8 @@ function populateLegs(wrapId,legs){
     const rows=wrap.querySelectorAll('.leg-row');
     const row=rows[rows.length-1];
     row.querySelector('.leg-pcs').value=l.pcs_manifested||'';
+    const weightEl=row.querySelector('.leg-weight');
+    if(weightEl)weightEl.value=(l.gw!=null&&l.gw!=='')?l.gw:'';
     const statusSel=row.querySelector('.leg-status');
     statusSel.value=l.status||'Manifested';
     toggleLegArrived(statusSel);
@@ -1455,6 +1490,8 @@ function getLegs(wrapId){
     if(!flight&&!eta&&!pcs&&!status)return; // skip a fully-empty row
     const pcsRec=r.querySelector('.leg-pcs-rec').value.trim();
     const bay=r.querySelector('.leg-bay').value.trim();
+    const weightEl=r.querySelector('.leg-weight');
+    const weight=weightEl?weightEl.value.trim():'';
     legs.push({
       flight,eta,
       registration:r.querySelector('.leg-reg').value.trim()||null,
@@ -1463,6 +1500,7 @@ function getLegs(wrapId){
       pod:r.querySelector('.leg-pod').value.trim().toUpperCase(),
       asycuda:r.querySelector('.leg-asycuda').value.trim()||null,
       pcs_manifested:parseInt(pcs)||0,
+      gw:weight?parseFloat(weight):null,
       status,
       pcs_received:status==='Arrived'?(parseInt(pcsRec)||0):null,
       bay:status==='Arrived'?(bay||null):null
@@ -1610,6 +1648,10 @@ async function addCargo(){
   const legsSum=legs.reduce((s,l)=>s+(l.pcs_manifested||0),0);
   if(legs.length>0&&totalPcs>0&&legsSum>totalPcs)errors.push(`Pieces across flights (${legsSum}) exceed total pieces (${totalPcs})`);
 
+  const totalGw=parseFloat(g('f-gw'))||0;
+  const legsWeightSum=legs.reduce((s,l)=>s+(l.gw||0),0);
+  if(legs.length>0&&totalGw>0&&legsWeightSum>totalGw+0.01)errors.push(`Weight across flights (${legsWeightSum.toFixed(2)} kg) exceeds total gross weight (${totalGw.toFixed(2)} kg)`);
+
   const markDelivered=document.getElementById('f-mark-delivered').checked;
   if(markDelivered){
     const pd=g('f-pcs-del'),dd=g('f-date-del');
@@ -1753,7 +1795,7 @@ function openEdit(awb){
   // synthesize a single leg from the legacy flat fields so older records still edit cleanly.
   const legsForEdit=Array.isArray(c.legs)&&c.legs.length?c.legs:[{
     flight:c.flight,eta:c.eta,registration:c.registration,airline:c.airline,pol:c.pol,pod:c.pod,asycuda:c.asycuda,
-    pcs_manifested:c.pcs_manifested,status:(c.status==='Arrived'||c.status==='Delivered'||c.status==='In customs')?'Arrived':'Manifested',
+    pcs_manifested:c.pcs_manifested,gw:c.gw,status:(c.status==='Arrived'||c.status==='Delivered'||c.status==='In customs')?'Arrived':'Manifested',
     pcs_received:c.pcs_received,bay:(c.bays&&c.bays[0]&&c.bays[0].location)||null
   }];
   populateLegs('e-legs-wrap',legsForEdit);
@@ -1793,6 +1835,10 @@ async function saveEdit(){
   const totalPcs=parseInt(eg('e-total-pcs'))||0;
   const legsSum=legs.reduce((s,l)=>s+(l.pcs_manifested||0),0);
   if(legs.length>0&&totalPcs>0&&legsSum>totalPcs)errors.push(`Pieces across flights (${legsSum}) exceed total pieces (${totalPcs})`);
+
+  const totalGw=parseFloat(eg('e-gw'))||0;
+  const legsWeightSum=legs.reduce((s,l)=>s+(l.gw||0),0);
+  if(legs.length>0&&totalGw>0&&legsWeightSum>totalGw+0.01)errors.push(`Weight across flights (${legsWeightSum.toFixed(2)} kg) exceeds total gross weight (${totalGw.toFixed(2)} kg)`);
 
   const markDelivered=document.getElementById('e-mark-delivered').checked;
   const isConsolidation=document.getElementById('e-consolidation-section').style.display!=='none';
@@ -2727,12 +2773,12 @@ function renderReports(){
 }
 
 function exportCSV(){
-  const rows=[['AWB','Flight Leg','Flight','Registration','Airline','POL','POD','Flight Date','ASYCUDA Ref','Leg Pcs Manifested','Leg Status','Leg Pcs Received','Leg Bay','Cargo type','Description','Gross wt(kg)','Chargeable wt(kg)','Total Pcs Manifested (Shipment)','Shipment Status','Remarks','Pcs Delivered','Date Delivered','Collector','Collector ID','Notification Date','Notification Method','Person Notified','Shipper','Shipper phone','Shipper street','Shipper city','Shipper parish','Shipper zip','Shipper country','Consignee','Consignee phone','Consignee street','Consignee city','Consignee parish','Consignee zip','Consignee country','Customs','Declared value(USD)']];
+  const rows=[['AWB','Flight Leg','Flight','Registration','Airline','POL','POD','Flight Date','ASYCUDA Ref','Leg Pcs Manifested','Leg Weight(kg)','Leg Status','Leg Pcs Received','Leg Bay','Cargo type','Description','Gross wt(kg)','Chargeable wt(kg)','Total Pcs Manifested (Shipment)','Shipment Status','Remarks','Pcs Delivered','Date Delivered','Collector','Collector ID','Notification Date','Notification Method','Person Notified','Shipper','Shipper phone','Shipper street','Shipper city','Shipper parish','Shipper zip','Shipper country','Consignee','Consignee phone','Consignee street','Consignee city','Consignee parish','Consignee zip','Consignee country','Customs','Declared value(USD)']];
   cargos.forEach(c=>{
     const remarksText=normalizeRemarks(c.remarks).map(r=>(r.date?formatDate(r.date)+': ':'')+r.text).join(' | ');
-    const legs=(Array.isArray(c.legs)&&c.legs.length)?c.legs:[{flight:c.flight,eta:c.eta,registration:c.registration,airline:c.airline,pol:c.pol,pod:c.pod,asycuda:c.asycuda,pcs_manifested:c.pcs_manifested,status:c.status,pcs_received:c.pcs_received,bay:(c.bays&&c.bays[0]&&c.bays[0].location)||''}];
+    const legs=(Array.isArray(c.legs)&&c.legs.length)?c.legs:[{flight:c.flight,eta:c.eta,registration:c.registration,airline:c.airline,pol:c.pol,pod:c.pod,asycuda:c.asycuda,pcs_manifested:c.pcs_manifested,gw:c.gw,status:c.status,pcs_received:c.pcs_received,bay:(c.bays&&c.bays[0]&&c.bays[0].location)||''}];
     legs.forEach((l,i)=>{
-      rows.push([c.awb,`${i+1}/${legs.length}`,l.flight||'',l.registration||'',l.airline||'',l.pol||'',l.pod||'',l.eta||'',l.asycuda||'',l.pcs_manifested||'',l.status||'',l.pcs_received??'',l.bay||'',c.type,c.desc,c.gw,c.cw||'',c.pcs_manifested,c.status,remarksText,c.pcs_delivered||'',c.date_delivered||'',c.collector_name||'',c.collector_id||'',c.notif_date||'',c.notif_method||'',c.notif_person||'',c.sname,c.sphone||'',c.s_street||'',c.s_city||'',c.s_parish||'',c.s_zip||'',c.s_country||'',c.cname,c.cphone||'',c.c_street||'',c.c_city||'',c.c_parish||'',c.c_zip||'',c.c_country||'',c.customs,c.val]);
+      rows.push([c.awb,`${i+1}/${legs.length}`,l.flight||'',l.registration||'',l.airline||'',l.pol||'',l.pod||'',l.eta||'',l.asycuda||'',l.pcs_manifested||'',l.gw??'',l.status||'',l.pcs_received??'',l.bay||'',c.type,c.desc,c.gw,c.cw||'',c.pcs_manifested,c.status,remarksText,c.pcs_delivered||'',c.date_delivered||'',c.collector_name||'',c.collector_id||'',c.notif_date||'',c.notif_method||'',c.notif_person||'',c.sname,c.sphone||'',c.s_street||'',c.s_city||'',c.s_parish||'',c.s_zip||'',c.s_country||'',c.cname,c.cphone||'',c.c_street||'',c.c_city||'',c.c_parish||'',c.c_zip||'',c.c_country||'',c.customs,c.val]);
     });
   });
   const csv=rows.map(r=>r.map(v=>`"${v??''}"`).join(',')).join('\n');
