@@ -2426,7 +2426,8 @@ function notifyDefaultMessage(c){
   const leg=legs.find(l=>l.status==='Manifested')||legs[legs.length-1]||{};
   const flightNo=leg.flight||c.flight||'';
   const etaStr=formatDate(leg.eta||c.eta);
-  return `Hello, this is Sky Fr8 — your shipment (AWB ${c.awb}) is manifested on flight ${flightNo}, arriving ${etaStr}. We'll reach out again once it's ready for pickup/delivery. Thank you.`;
+  const asycudaRef=leg.asycuda||c.asycuda||'N/A';
+  return `Good Day,\n\nPlease be advised that ${c.cname||'[Consignee]'}, ${c.awb}, was manifested and marked as loaded on ${flightNo}/${etaStr}. ASYCUDA reference is ${asycudaRef}.`;
 }
 
 function openNotify(awb){
