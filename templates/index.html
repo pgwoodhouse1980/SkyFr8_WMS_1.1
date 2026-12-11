@@ -92,44 +92,6 @@ tr:hover td{background:var(--off);}
 td.act-cell,th.act-cell{position:sticky;right:0;background:white;z-index:2;max-width:none;overflow:visible;white-space:nowrap;border-left:1px solid var(--border);box-shadow:-6px 0 8px -6px rgba(11,31,58,.18);}
 .act-row{display:flex;gap:6px;flex-wrap:nowrap;justify-content:flex-end;}
 tr:hover td.act-cell{background:var(--off);}
-
-/* ── Inventory check sheet (inline, printable) ───────── */
-#checksheet-overlay{display:none;position:fixed;inset:0;background:#fff;z-index:1500;overflow-y:auto;}
-#checksheet-overlay.open{display:block;}
-#checksheet-toolbar{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--border);padding:12px 32px;display:flex;justify-content:space-between;align-items:center;z-index:10;}
-#checksheet-body{padding:8px 32px 60px;color:#1a1d23;font-family:'Inter',sans-serif;}
-#checksheet-body h1{font-size:22px;margin:0 0 4px;letter-spacing:.2px;}
-#checksheet-body .chk-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1a1d23;padding-bottom:14px;margin-bottom:16px;}
-#checksheet-body .chk-sub{color:#5a6270;font-size:13px;}
-#checksheet-body .chk-meta{text-align:right;font-size:12px;color:#5a6270;line-height:1.6;}
-#checksheet-body .chk-meta strong{color:#1a1d23;}
-#checksheet-body .chk-summary{display:flex;gap:14px;margin:16px 0 20px;flex-wrap:wrap;}
-#checksheet-body .chk-stat{border:1px solid #d7dbe2;border-radius:8px;padding:10px 16px;min-width:140px;}
-#checksheet-body .chk-stat .n{font-size:20px;font-weight:700;}
-#checksheet-body .chk-stat .l{font-size:11px;color:#5a6270;text-transform:uppercase;letter-spacing:.4px;}
-#checksheet-body .chk-legend{font-size:11.5px;color:#5a6270;margin-bottom:14px;}
-#checksheet-body .tag{display:inline-block;font-size:10px;font-weight:600;padding:2px 6px;border-radius:4px;white-space:nowrap;}
-#checksheet-body .tag-warn{background:#fff4e5;border:1px solid #e8a23d;color:#8a5a10;}
-#checksheet-body .tag-info{background:#eef3ff;border:1px solid #8fa8e8;color:#2a4fa0;}
-#checksheet-body table{width:100%;border-collapse:collapse;font-size:11.5px;}
-#checksheet-body thead th{text-align:left;background:#1a1d23;color:#fff;padding:7px 8px;font-size:10.5px;text-transform:uppercase;letter-spacing:.3px;white-space:nowrap;}
-#checksheet-body tbody td{padding:6px 8px;border-bottom:1px solid #d7dbe2;vertical-align:top;white-space:normal;max-width:none;}
-#checksheet-body tbody tr:nth-child(even){background:#fafbfc;}
-#checksheet-body .flag-row{background:#fffaf0!important;}
-#checksheet-body .c-num{text-align:right;font-variant-numeric:tabular-nums;}
-#checksheet-body .mono{font-family:'JetBrains Mono',monospace;}
-#checksheet-body .checkcol{text-align:center;font-size:14px;width:24px;}
-#checksheet-body footer{margin-top:24px;font-size:11px;color:#5a6270;border-top:1px solid #d7dbe2;padding-top:10px;}
-#checksheet-body .sign-row{display:flex;gap:60px;margin-top:40px;}
-#checksheet-body .sign{flex:1;border-top:1px solid #1a1d23;padding-top:4px;font-size:11px;color:#5a6270;}
-@media print{
-  body.checksheet-active>*:not(#checksheet-overlay){display:none!important;}
-  body.checksheet-active #checksheet-overlay{position:static!important;inset:auto!important;overflow:visible!important;}
-  #checksheet-toolbar{display:none!important;}
-  #checksheet-body thead th{position:static;}
-  #checksheet-body tr{break-inside:avoid;}
-  @page{size:landscape;margin:12mm;}
-}
 </style>
 </head>
 <body>
@@ -217,7 +179,7 @@ tr:hover td.act-cell{background:var(--off);}
           </select><span id="err-type" class="ferr"></span>
         </div>
         <div class="fgrp"><label>Total pieces (whole shipment) <span class="rs">*</span></label><input id="f-total-pcs" type="number" placeholder="1" class="req" oninput="updateLegTotals()"/><span class="hint">Sum of pieces across all flights below cannot exceed this</span><span id="err-total-pcs" class="ferr"></span></div>
-        <div class="fgrp"><label>Total gross weight (kg) <span class="rs">*</span></label><input id="f-gw" type="number" placeholder="0.00" class="req" oninput="updateLegTotals()"/><span class="hint">Sum of weight transported across all flights below cannot exceed this</span><span id="err-gw" class="ferr"></span></div>
+        <div class="fgrp"><label>Gross weight (kg) <span class="rs">*</span></label><input id="f-gw" type="number" placeholder="0.00" class="req"/><span id="err-gw" class="ferr"></span></div>
         <div class="fgrp"><label>Chargeable weight (kg)</label><input id="f-cw" type="number" placeholder="0.00"/></div>
       </div>
 
@@ -555,15 +517,6 @@ tr:hover td.act-cell{background:var(--off);}
 
   <!-- INVENTORY TAB -->
   <div id="tab-inventory" class="sh">
-    <div class="card">
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-        <div>
-          <div class="card-title" style="margin-bottom:4px;">🖨 Periodic inventory check sheet</div>
-          <div style="font-size:12px;color:var(--ts);">Printable count sheet for every shipment currently in the warehouse (status: Arrived, not yet delivered).</div>
-        </div>
-        <button class="btn" onclick="openInventoryCheckSheet()">🖨 View / print check sheet</button>
-      </div>
-    </div>
     <div class="card"><div class="card-title">📊 Shipments by status</div><div id="inv-status"></div></div>
     <div class="card"><div class="card-title">📦 Shipments by cargo type</div><div id="inv-type"></div></div>
     <div class="card"><div class="card-title">🗺 Shipments by destination</div><div id="inv-dest"></div></div>
@@ -827,7 +780,7 @@ tr:hover td.act-cell{background:var(--off);}
         <select id="e-type"><option value="General">General</option><option>Perishable</option><option>Dangerous goods</option><option>Live animals</option><option>Valuables</option><option>Human remains</option><option>Vulnerable</option></select>
       </div>
       <div class="fgrp"><label>Total pieces (whole shipment) <span class="rs">*</span></label><input id="e-total-pcs" type="number" class="req" oninput="updateLegTotals('e-legs-wrap')"/><span class="hint">Sum of pieces across all flights below cannot exceed this</span><span id="eerr-total-pcs" class="ferr"></span></div>
-      <div class="fgrp"><label>Total gross weight (kg) <span class="rs">*</span></label><input id="e-gw" type="number" class="req" oninput="updateLegTotals('e-legs-wrap')"/><span class="hint">Sum of weight transported across all flights below cannot exceed this</span><span id="eerr-gw" class="ferr"></span></div>
+      <div class="fgrp"><label>Gross weight (kg) <span class="rs">*</span></label><input id="e-gw" type="number" class="req"/><span id="eerr-gw" class="ferr"></span></div>
       <div class="fgrp"><label>Chargeable weight (kg)</label><input id="e-cw" type="number"/></div>
       <div class="fgrp" style="grid-column:1/-1;">
         <label>Remarks</label>
@@ -987,17 +940,23 @@ tr:hover td.act-cell{background:var(--off);}
     <div class="fgrp" style="margin-bottom:.75rem;">
       <label>Message</label>
       <textarea id="ntf-msg-text" rows="4" style="padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);resize:vertical;"></textarea>
-      <span class="hint">Edit as needed — this is sent as-is through whichever channel you pick below.</span>
+      <span class="hint">For your reference while you reach out — nothing is sent automatically from here.</span>
     </div>
-    <input type="hidden" id="ntf-method"/>
+    <div class="fgrp" style="margin-bottom:.75rem;">
+      <label>Notified via</label>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:4px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:400;color:var(--tp);cursor:pointer;"><input type="checkbox" id="ntf-ch-whatsapp" style="width:16px;height:16px;"/> 📱 WhatsApp</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:400;color:var(--tp);cursor:pointer;"><input type="checkbox" id="ntf-ch-sms" style="width:16px;height:16px;"/> 💬 SMS</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:400;color:var(--tp);cursor:pointer;"><input type="checkbox" id="ntf-ch-email" style="width:16px;height:16px;"/> ✉️ Email</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:400;color:var(--tp);cursor:pointer;"><input type="checkbox" id="ntf-ch-phone" style="width:16px;height:16px;"/> ☎️ Phone call</label>
+      </div>
+      <span class="hint">Tick however you actually reached them — you can tick more than one.</span>
+    </div>
     <div id="ntf-status" class="fmsg" style="margin-bottom:.5rem;"></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
-      <button class="btn" style="background:#1DA851;" onclick="sendNotify('whatsapp')">📱 WhatsApp</button>
-      <button class="btn" style="background:var(--sky);" onclick="sendNotify('sms')">💬 SMS</button>
-      <button class="btn" style="background:var(--navy);" onclick="sendNotify('email')">✉️ Email</button>
-      <button class="btn btn-sec" onclick="closeNotify()">Done</button>
+      <button class="btn" onclick="markNotified()">✓ Mark as notified</button>
+      <button class="btn btn-sec" onclick="closeNotify()">Close</button>
     </div>
-    <div class="hint" style="margin-top:.75rem;">WhatsApp and Email open a pre-filled message for you to review and send. SMS opens your phone's messaging app on mobile; on desktop, copy the message text manually.</div>
   </div>
 </div>
 
@@ -1174,7 +1133,7 @@ function cssEscape(s){return String(s).replace(/[^a-zA-Z0-9_-]/g,'_');}
 function legsForCargo(c){
   return (Array.isArray(c.legs)&&c.legs.length)?c.legs:[{
     flight:c.flight,eta:c.eta,registration:c.registration,airline:c.airline,pol:c.pol,pod:c.pod,asycuda:c.asycuda,
-    pcs_manifested:c.pcs_manifested,gw:c.gw,status:c.status,pcs_received:c.pcs_received,
+    pcs_manifested:c.pcs_manifested,status:c.status,pcs_received:c.pcs_received,
     bay:(c.bays&&c.bays[0]&&c.bays[0].location)||null
   }];
 }
@@ -1231,7 +1190,6 @@ function renderTable(data,overdueDays){
           <div style="min-width:130px;">${l.flight||'—'} · ${formatDate(l.eta)}</div>
           <div style="min-width:70px;">${l.pol||'—'}→${l.pod||'—'}</div>
           <div style="min-width:100px;">${l.pcs_manifested||0} pcs manifested</div>
-          <div style="min-width:90px;">${l.gw!=null&&l.gw!==''?`${parseFloat(l.gw).toFixed(2)} kg`:'—'}</div>
           <div><span class="badge ${badgeCls(l.status)}" style="font-size:10px;">${l.status}</span></div>
           ${l.status==='Arrived'?`<div>${l.pcs_received||0} received</div>`:''}
           ${l.bay?`<div>Bay: ${l.bay}</div>`:''}
@@ -1325,7 +1283,6 @@ function addLegRow(wrapId,prefill){
       <div class="fgrp"><label style="font-size:11px;color:var(--ts);">Airline <span class="rs">*</span></label><input type="text" class="leg-airline" value="IBC Airways" style="${inStyle}" placeholder="IBC Airways"/></div>
       <div class="fgrp leg-asycuda-wrap" style="display:none;grid-column:1/-1;"><label style="font-size:11px;color:var(--ts);">ASYCUDA reference number</label><input type="text" class="leg-asycuda" style="${inStyle}" placeholder="e.g. JMKIN-2026-1514"/></div>
       <div class="fgrp"><label style="font-size:11px;color:var(--ts);">Pieces Manifested <span class="rs">*</span></label><input type="number" class="leg-pcs" oninput="updateLegTotals('${wrapId}')" style="${inStyle}" placeholder="0"/></div>
-      <div class="fgrp"><label style="font-size:11px;color:var(--ts);">Weight transported (kg)</label><input type="number" step="0.01" class="leg-weight" oninput="updateLegTotals('${wrapId}')" style="${inStyle}" placeholder="0.00"/></div>
       <div class="fgrp"><label style="font-size:11px;color:var(--ts);">Status <span class="rs">*</span></label>
         <select class="leg-status" onchange="toggleLegArrived(this)" style="${inStyle}">
           <option>Manifested</option><option>Arrived</option>
@@ -1347,7 +1304,6 @@ function addLegRow(wrapId,prefill){
   }
   renumberLegs(wrapId);
   autofillLegPcs(row,wrapId);
-  autofillLegWeight(row,wrapId);
 }
 
 function legsPrefix(wrapId){return wrapId.replace('-legs-wrap','');}
@@ -1367,24 +1323,6 @@ function autofillLegPcs(row,wrapId){
     rows.forEach(r=>{if(r!==row)allocated+=parseInt(r.querySelector('.leg-pcs').value)||0;});
     const remaining=Math.max(0,total-allocated);
     row.querySelector('.leg-pcs').value=remaining;
-  }
-}
-
-// Prefill a leg's Weight transported from the Total gross weight field, the
-// same way autofillLegPcs handles pieces.
-function autofillLegWeight(row,wrapId){
-  const totalEl=document.getElementById(legsPrefix(wrapId)+'-gw');
-  if(!totalEl)return;
-  const total=parseFloat(totalEl.value)||0;
-  if(total<=0)return;
-  const rows=document.querySelectorAll('#'+wrapId+' .leg-row');
-  if(rows.length===1){
-    row.querySelector('.leg-weight').value=total;
-  }else{
-    let allocated=0;
-    rows.forEach(r=>{if(r!==row)allocated+=parseFloat(r.querySelector('.leg-weight').value)||0;});
-    const remaining=Math.max(0,total-allocated);
-    row.querySelector('.leg-weight').value=remaining?remaining.toFixed(2):'';
   }
 }
 
@@ -1441,21 +1379,9 @@ function updateLegTotals(wrapId){
   let sum=0;
   document.querySelectorAll('#'+wrapId+' .leg-pcs').forEach(i=>{sum+=parseInt(i.value)||0;});
   const over=total>0&&sum>total;
-  const pcsMsg=total>0?`Allocated ${sum} of ${total} piece${total!==1?'s':''}${over?' — exceeds shipment total!':''}`:`Allocated ${sum} piece${sum!==1?'s':''} across flight(s)`;
-
-  // Mirror the same allocation check for weight, against the Total gross weight field.
-  const totalWEl=document.getElementById(prefix+'-gw');
-  const totalW=totalWEl?(parseFloat(totalWEl.value)||0):0;
-  if(totalW>0&&rows.length===1){const soloW=rows[0].querySelector('.leg-weight');if(soloW)soloW.value=totalW;}
-  let sumW=0;
-  document.querySelectorAll('#'+wrapId+' .leg-weight').forEach(i=>{sumW+=parseFloat(i.value)||0;});
-  const overW=totalW>0&&sumW>totalW+0.001;
-  const wMsg=totalW>0?`${sumW.toFixed(2)} of ${totalW.toFixed(2)} kg allocated${overW?' — exceeds total weight!':''}`:`${sumW.toFixed(2)} kg allocated across flight(s)`;
-
-  msgEl.textContent=`${pcsMsg} · ${wMsg}`;
-  const anyOver=over||overW;
-  msgEl.style.color=anyOver?'#C0392B':'var(--ts)';
-  msgEl.style.fontWeight=anyOver?'600':'400';
+  msgEl.textContent=total>0?`Allocated ${sum} of ${total} piece${total!==1?'s':''}${over?' — exceeds shipment total!':''}`:`Allocated ${sum} piece${sum!==1?'s':''} across flight(s)`;
+  msgEl.style.color=over?'#C0392B':'var(--ts)';
+  msgEl.style.fontWeight=over?'600':'400';
 }
 
 function populateLegs(wrapId,legs){
@@ -1466,8 +1392,6 @@ function populateLegs(wrapId,legs){
     const rows=wrap.querySelectorAll('.leg-row');
     const row=rows[rows.length-1];
     row.querySelector('.leg-pcs').value=l.pcs_manifested||'';
-    const weightEl=row.querySelector('.leg-weight');
-    if(weightEl)weightEl.value=(l.gw!=null&&l.gw!=='')?l.gw:'';
     const statusSel=row.querySelector('.leg-status');
     statusSel.value=l.status||'Manifested';
     toggleLegArrived(statusSel);
@@ -1490,8 +1414,6 @@ function getLegs(wrapId){
     if(!flight&&!eta&&!pcs&&!status)return; // skip a fully-empty row
     const pcsRec=r.querySelector('.leg-pcs-rec').value.trim();
     const bay=r.querySelector('.leg-bay').value.trim();
-    const weightEl=r.querySelector('.leg-weight');
-    const weight=weightEl?weightEl.value.trim():'';
     legs.push({
       flight,eta,
       registration:r.querySelector('.leg-reg').value.trim()||null,
@@ -1500,7 +1422,6 @@ function getLegs(wrapId){
       pod:r.querySelector('.leg-pod').value.trim().toUpperCase(),
       asycuda:r.querySelector('.leg-asycuda').value.trim()||null,
       pcs_manifested:parseInt(pcs)||0,
-      gw:weight?parseFloat(weight):null,
       status,
       pcs_received:status==='Arrived'?(parseInt(pcsRec)||0):null,
       bay:status==='Arrived'?(bay||null):null
@@ -1648,30 +1569,11 @@ async function addCargo(){
   const legsSum=legs.reduce((s,l)=>s+(l.pcs_manifested||0),0);
   if(legs.length>0&&totalPcs>0&&legsSum>totalPcs)errors.push(`Pieces across flights (${legsSum}) exceed total pieces (${totalPcs})`);
 
-  const totalGw=parseFloat(g('f-gw'))||0;
-  const legsWeightSum=legs.reduce((s,l)=>s+(l.gw||0),0);
-  if(legs.length>0&&totalGw>0&&legsWeightSum>totalGw+0.01)errors.push(`Weight across flights (${legsWeightSum.toFixed(2)} kg) exceeds total gross weight (${totalGw.toFixed(2)} kg)`);
-
   const markDelivered=document.getElementById('f-mark-delivered').checked;
   if(markDelivered){
     const pd=g('f-pcs-del'),dd=g('f-date-del');
     if(!pd||isNaN(parseInt(pd))||parseInt(pd)<0){document.getElementById('f-pcs-del').classList.add('invalid');showErr('err-pcs-del','Pieces delivered is required.');errors.push('Pieces delivered');}
     if(!dd){document.getElementById('f-date-del').classList.add('invalid');showErr('err-date-del','Date delivered is required.');errors.push('Date delivered');}
-    // A shipment can only be marked Delivered once every manifested piece is
-    // accounted for — otherwise it must stay Arrived until the remainder is
-    // recorded via the Delivery tab (same rule the Edit form enforces).
-    if(pd&&!isNaN(parseInt(pd))){
-      const deliveredPd=parseInt(pd);
-      if(deliveredPd>totalPcs){
-        document.getElementById('f-pcs-del').classList.add('invalid');
-        showErr('err-pcs-del',`Cannot deliver more pieces (${deliveredPd}) than the shipment total (${totalPcs}).`);
-        errors.push('Pieces delivered count');
-      } else if(deliveredPd<totalPcs){
-        document.getElementById('f-pcs-del').classList.add('invalid');
-        showErr('err-pcs-del',`All ${totalPcs} total pieces must be delivered before status can be set to Delivered. Use the Delivery tab for partial deliveries.`);
-        errors.push('Pieces delivered count');
-      }
-    }
   }
 
   if(errors.length>0){msgEl.className='fmsg fmsg-err';msgEl.textContent=`Please fix ${errors.length} missing or invalid issue(s): ${errors.join(' · ')}`;msgEl.style.display='block';return;}
@@ -1795,7 +1697,7 @@ function openEdit(awb){
   // synthesize a single leg from the legacy flat fields so older records still edit cleanly.
   const legsForEdit=Array.isArray(c.legs)&&c.legs.length?c.legs:[{
     flight:c.flight,eta:c.eta,registration:c.registration,airline:c.airline,pol:c.pol,pod:c.pod,asycuda:c.asycuda,
-    pcs_manifested:c.pcs_manifested,gw:c.gw,status:(c.status==='Arrived'||c.status==='Delivered'||c.status==='In customs')?'Arrived':'Manifested',
+    pcs_manifested:c.pcs_manifested,status:(c.status==='Arrived'||c.status==='Delivered'||c.status==='In customs')?'Arrived':'Manifested',
     pcs_received:c.pcs_received,bay:(c.bays&&c.bays[0]&&c.bays[0].location)||null
   }];
   populateLegs('e-legs-wrap',legsForEdit);
@@ -1835,10 +1737,6 @@ async function saveEdit(){
   const totalPcs=parseInt(eg('e-total-pcs'))||0;
   const legsSum=legs.reduce((s,l)=>s+(l.pcs_manifested||0),0);
   if(legs.length>0&&totalPcs>0&&legsSum>totalPcs)errors.push(`Pieces across flights (${legsSum}) exceed total pieces (${totalPcs})`);
-
-  const totalGw=parseFloat(eg('e-gw'))||0;
-  const legsWeightSum=legs.reduce((s,l)=>s+(l.gw||0),0);
-  if(legs.length>0&&totalGw>0&&legsWeightSum>totalGw+0.01)errors.push(`Weight across flights (${legsWeightSum.toFixed(2)} kg) exceeds total gross weight (${totalGw.toFixed(2)} kg)`);
 
   const markDelivered=document.getElementById('e-mark-delivered').checked;
   const isConsolidation=document.getElementById('e-consolidation-section').style.display!=='none';
@@ -2091,16 +1989,10 @@ async function saveDelivery(){
 
     if(foundHawb){
       // ── HAWB delivery ──────────────────────────────
-      // House AWBs are delivered as a whole — a HAWB can only be marked
-      // delivered once every one of its manifested pieces is accounted for.
+      // Validate pieces against this HAWB's manifested count
       if(pcsInt > foundHawb.pcs){
         msgEl.className='fmsg fmsg-err';
         msgEl.textContent=`Cannot deliver ${pcsInt} pieces — this House AWB only has ${foundHawb.pcs} pieces manifested.`;
-        msgEl.style.display='block';return;
-      }
-      if(pcsInt < foundHawb.pcs){
-        msgEl.className='fmsg fmsg-err';
-        msgEl.textContent=`House AWB ${awbInput} has ${foundHawb.pcs} pieces manifested — all ${foundHawb.pcs} must be delivered together. Only ${pcsInt} ${pcsInt===1?'was':'were'} entered.`;
         msgEl.style.display='block';return;
       }
       // Mark this HAWB as delivered
@@ -2522,9 +2414,10 @@ async function saveArriveAll(){
 document.getElementById('fl-arrive-overlay').addEventListener('click',function(e){if(e.target===this)closeArriveAll();});
 
 // ── NOTIFY CUSTOMER ─────────────────────────────────────
-// Free, staff-triggered notifications: pre-fills a message from the shipment's
-// own flight/AWB data and hands it to WhatsApp (wa.me), the phone's SMS app
-// (sms:), or the default mail client (mailto:) — no paid API or account needed.
+// Staff-triggered notifications: no messages are sent from the app itself.
+// Staff reach the customer however they normally would (call, WhatsApp, SMS,
+// email) and then tick which channel(s) they used here to log the shipment
+// as notified.
 let notifyingAwb=null;
 let notifyingFlight=null; // {flight,date} when the bulk per-flight list is open
 
@@ -2548,6 +2441,7 @@ function openNotify(awb){
   document.getElementById('ntf-email').value=email;
   document.getElementById('ntf-person').value=c.cname||'';
   document.getElementById('ntf-msg-text').value=notifyDefaultMessage(c);
+  ['whatsapp','sms','email','phone'].forEach(ch=>{document.getElementById('ntf-ch-'+ch).checked=false;});
   const prevEl=document.getElementById('ntf-prev');
   prevEl.textContent=c.notif_date?`Last notified ${formatDate(c.notif_date)} via ${c.notif_method||'—'}${c.notif_person?' by '+c.notif_person:''}.`:'Not yet notified for this shipment.';
   document.getElementById('ntf-status').style.display='none';
@@ -2561,30 +2455,19 @@ function closeNotify(){
   notifyingAwb=null;
 }
 
-async function sendNotify(channel){
+async function markNotified(){
   if(!notifyingAwb)return;
-  const phone=document.getElementById('ntf-phone').value.trim();
-  const email=document.getElementById('ntf-email').value.trim();
-  const text=document.getElementById('ntf-msg-text').value.trim();
-  if(!text){alert('Message cannot be empty.');return;}
-  const digits=phone.replace(/[^\d+]/g,'').replace(/^\+/,'');
-  if((channel==='whatsapp'||channel==='sms')&&!digits){alert('No phone number on file. Enter one above first.');return;}
-  if(channel==='email'&&!email){alert('No email address on file. Enter one above first.');return;}
-
-  if(channel==='whatsapp'){
-    window.open('https://wa.me/'+digits+'?text='+encodeURIComponent(text),'_blank');
-  }else if(channel==='sms'){
-    const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent);
-    window.location.href='sms:'+phone.replace(/[^\d+]/g,'')+(isIOS?'&':'?')+'body='+encodeURIComponent(text);
-  }else if(channel==='email'){
-    window.location.href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('Shipment update — AWB '+notifyingAwb)+'&body='+encodeURIComponent(text);
-  }
-  await logNotification(channel);
+  const channels=[];
+  if(document.getElementById('ntf-ch-whatsapp').checked)channels.push('WhatsApp');
+  if(document.getElementById('ntf-ch-sms').checked)channels.push('SMS');
+  if(document.getElementById('ntf-ch-email').checked)channels.push('Email');
+  if(document.getElementById('ntf-ch-phone').checked)channels.push('Phone call');
+  if(!channels.length){alert('Tick at least one channel to record how they were notified.');return;}
+  await logNotification(channels.join(', '));
 }
 
-async function logNotification(channel){
+async function logNotification(methodLabel){
   if(!notifyingAwb)return;
-  const methodLabel={whatsapp:'WhatsApp',sms:'SMS',email:'Email'}[channel]||channel;
   const person=document.getElementById('ntf-person').value.trim();
   const statusEl=document.getElementById('ntf-status');
   try{
@@ -2598,7 +2481,7 @@ async function logNotification(channel){
     if(notifyingFlight)renderNotifyFlightRows();
   }catch(e){
     statusEl.className='fmsg fmsg-err';
-    statusEl.textContent='Message window opened, but logging the notification failed — you may need to record it manually.';
+    statusEl.textContent='Could not save the notification. Please try again.';
     statusEl.style.display='block';
   }
 }
@@ -2664,82 +2547,6 @@ function renderInventory(){
   renderBars('inv-dest',byDest,['#3D2E9E','#0D5C8A','#0F6E56','#993C1D','#854F0B']);
 }
 
-// ── PERIODIC INVENTORY CHECK SHEET (inline, printable) ──
-function escHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-
-function buildInventoryCheckSheetHtml(){
-  const inWarehouse=cargos.filter(c=>c.status==='Arrived');
-  const rows=inWarehouse.map(c=>{
-    const bays=Array.isArray(c.bays)?c.bays:[];
-    const bay=bays.length?bays.map(b=>`${b.location} (${b.pieces})`).join(', '):'—';
-    const baySort=bays.length?bays[0].location:'ZZZZ';
-    const recv=c.pcs_received||0, deliv=c.pcs_delivered||0;
-    return {bay,baySort,awb:c.awb||'',flight:c.flight||'',eta:c.eta,desc:c.desc||'',cname:c.cname||'',recv,remaining:recv-deliv,gw:c.gw||0};
-  }).sort((a,b)=>(a.baySort.localeCompare(b.baySort))||(a.awb.localeCompare(b.awb)));
-
-  const totalShipments=rows.length;
-  const totalPieces=rows.reduce((a,r)=>a+r.remaining,0);
-  const totalWeight=rows.reduce((a,r)=>a+r.gw,0);
-  const noBayCount=rows.filter(r=>r.bay==='—').length;
-  const generatedAt=formatDateTime(new Date());
-  const generatedBy=(typeof currentUsername!=='undefined'&&currentUsername)?currentUsername:'—';
-
-  const bodyRows=rows.map((r,i)=>{
-    const flagged=r.bay==='—'||r.remaining!==r.recv;
-    let note='';
-    if(r.bay==='—')note='<span class="tag tag-warn">No bay</span>';
-    else if(r.remaining!==r.recv)note='<span class="tag tag-info">Partial</span>';
-    return `<tr${flagged?' class="flag-row"':''}>
-      <td class="c-num">${i+1}</td>
-      <td>${escHtml(r.bay)}</td>
-      <td class="mono">${escHtml(r.awb)}</td>
-      <td>${escHtml(r.flight)}</td>
-      <td>${formatDate(r.eta)}</td>
-      <td>${escHtml(r.desc)}</td>
-      <td>${escHtml(r.cname)}</td>
-      <td class="c-num">${r.remaining}</td>
-      <td class="c-num">${r.gw.toFixed(2)}</td>
-      <td>${note}</td>
-      <td class="checkcol">☐</td>
-    </tr>`;
-  }).join('');
-
-  return `
-  <div class="chk-head">
-    <div><h1>Warehouse Inventory — Periodic Count Sheet</h1><div class="chk-sub">Shipments currently in warehouse (status: Arrived, not yet delivered)</div></div>
-    <div class="chk-meta"><div>Generated: <strong>${escHtml(generatedAt)}</strong></div><div>Generated by: <strong>${escHtml(generatedBy)}</strong></div><div>Count date: ____________________</div></div>
-  </div>
-  <div class="chk-summary">
-    <div class="chk-stat"><div class="n">${totalShipments}</div><div class="l">Shipments in warehouse</div></div>
-    <div class="chk-stat"><div class="n">${totalPieces.toLocaleString()}</div><div class="l">Pieces remaining</div></div>
-    <div class="chk-stat"><div class="n">${totalWeight.toLocaleString(undefined,{maximumFractionDigits:1})} kg</div><div class="l">Gross weight</div></div>
-    <div class="chk-stat"><div class="n">${noBayCount}</div><div class="l">Missing bay location</div></div>
-  </div>
-  <div class="chk-legend"><span class="tag tag-warn">No bay</span> = no bin/bay location on file &nbsp;&nbsp; <span class="tag tag-info">Partial</span> = some pieces already delivered, remainder still on hand &nbsp;&nbsp; Use the ☐ column to tick off each shipment as it is physically counted.</div>
-  <table>
-    <thead><tr><th>#</th><th>Bay</th><th>AWB</th><th>Flight</th><th>Date</th><th>Description</th><th>Consignee</th><th>Pcs On Hand</th><th>Weight (kg)</th><th>Flag</th><th>✓</th></tr></thead>
-    <tbody>${bodyRows}</tbody>
-  </table>
-  <div class="sign-row"><div class="sign">Counted by</div><div class="sign">Verified by</div><div class="sign">Date completed</div></div>
-  <footer>Report includes only shipments with status "Arrived" (physically received, not yet delivered) as of generation time. Total of ${totalShipments} shipments / ${totalPieces.toLocaleString()} pieces on hand.</footer>`;
-}
-
-function openInventoryCheckSheet(){
-  document.getElementById('checksheet-body').innerHTML=buildInventoryCheckSheetHtml();
-  document.getElementById('checksheet-overlay').classList.add('open');
-  document.body.classList.add('checksheet-active');
-}
-
-function closeInventoryCheckSheet(){
-  document.getElementById('checksheet-overlay').classList.remove('open');
-  document.body.classList.remove('checksheet-active');
-}
-
-function printInventoryCheckSheet(){
-  openInventoryCheckSheet();
-  setTimeout(()=>window.print(),50);
-}
-
 // ── REPORTS ───────────────────────────────────────────
 function reportFiltered(){
   const flight=(document.getElementById('rpt-flight')||{}).value?.trim().toLowerCase()||'';
@@ -2773,12 +2580,12 @@ function renderReports(){
 }
 
 function exportCSV(){
-  const rows=[['AWB','Flight Leg','Flight','Registration','Airline','POL','POD','Flight Date','ASYCUDA Ref','Leg Pcs Manifested','Leg Weight(kg)','Leg Status','Leg Pcs Received','Leg Bay','Cargo type','Description','Gross wt(kg)','Chargeable wt(kg)','Total Pcs Manifested (Shipment)','Shipment Status','Remarks','Pcs Delivered','Date Delivered','Collector','Collector ID','Notification Date','Notification Method','Person Notified','Shipper','Shipper phone','Shipper street','Shipper city','Shipper parish','Shipper zip','Shipper country','Consignee','Consignee phone','Consignee street','Consignee city','Consignee parish','Consignee zip','Consignee country','Customs','Declared value(USD)']];
+  const rows=[['AWB','Flight Leg','Flight','Registration','Airline','POL','POD','Flight Date','ASYCUDA Ref','Leg Pcs Manifested','Leg Status','Leg Pcs Received','Leg Bay','Cargo type','Description','Gross wt(kg)','Chargeable wt(kg)','Total Pcs Manifested (Shipment)','Shipment Status','Remarks','Pcs Delivered','Date Delivered','Collector','Collector ID','Notification Date','Notification Method','Person Notified','Shipper','Shipper phone','Shipper street','Shipper city','Shipper parish','Shipper zip','Shipper country','Consignee','Consignee phone','Consignee street','Consignee city','Consignee parish','Consignee zip','Consignee country','Customs','Declared value(USD)']];
   cargos.forEach(c=>{
     const remarksText=normalizeRemarks(c.remarks).map(r=>(r.date?formatDate(r.date)+': ':'')+r.text).join(' | ');
-    const legs=(Array.isArray(c.legs)&&c.legs.length)?c.legs:[{flight:c.flight,eta:c.eta,registration:c.registration,airline:c.airline,pol:c.pol,pod:c.pod,asycuda:c.asycuda,pcs_manifested:c.pcs_manifested,gw:c.gw,status:c.status,pcs_received:c.pcs_received,bay:(c.bays&&c.bays[0]&&c.bays[0].location)||''}];
+    const legs=(Array.isArray(c.legs)&&c.legs.length)?c.legs:[{flight:c.flight,eta:c.eta,registration:c.registration,airline:c.airline,pol:c.pol,pod:c.pod,asycuda:c.asycuda,pcs_manifested:c.pcs_manifested,status:c.status,pcs_received:c.pcs_received,bay:(c.bays&&c.bays[0]&&c.bays[0].location)||''}];
     legs.forEach((l,i)=>{
-      rows.push([c.awb,`${i+1}/${legs.length}`,l.flight||'',l.registration||'',l.airline||'',l.pol||'',l.pod||'',l.eta||'',l.asycuda||'',l.pcs_manifested||'',l.gw??'',l.status||'',l.pcs_received??'',l.bay||'',c.type,c.desc,c.gw,c.cw||'',c.pcs_manifested,c.status,remarksText,c.pcs_delivered||'',c.date_delivered||'',c.collector_name||'',c.collector_id||'',c.notif_date||'',c.notif_method||'',c.notif_person||'',c.sname,c.sphone||'',c.s_street||'',c.s_city||'',c.s_parish||'',c.s_zip||'',c.s_country||'',c.cname,c.cphone||'',c.c_street||'',c.c_city||'',c.c_parish||'',c.c_zip||'',c.c_country||'',c.customs,c.val]);
+      rows.push([c.awb,`${i+1}/${legs.length}`,l.flight||'',l.registration||'',l.airline||'',l.pol||'',l.pod||'',l.eta||'',l.asycuda||'',l.pcs_manifested||'',l.status||'',l.pcs_received??'',l.bay||'',c.type,c.desc,c.gw,c.cw||'',c.pcs_manifested,c.status,remarksText,c.pcs_delivered||'',c.date_delivered||'',c.collector_name||'',c.collector_id||'',c.notif_date||'',c.notif_method||'',c.notif_person||'',c.sname,c.sphone||'',c.s_street||'',c.s_city||'',c.s_parish||'',c.s_zip||'',c.s_country||'',c.cname,c.cphone||'',c.c_street||'',c.c_city||'',c.c_parish||'',c.c_zip||'',c.c_country||'',c.customs,c.val]);
     });
   });
   const csv=rows.map(r=>r.map(v=>`"${v??''}"`).join(',')).join('\n');
@@ -4130,17 +3937,6 @@ resetInactivityTimer();
 <div id="inactivity-warning" style="display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--navy);color:white;padding:14px 20px;border-radius:var(--rl);box-shadow:0 8px 32px rgba(0,0,0,0.35);z-index:2000;font-size:13px;align-items:center;gap:14px;max-width:92vw;">
   <span>⏱ You'll be signed out in <strong id="inactivity-seconds">30</strong>s due to inactivity.</span>
   <button onclick="resetInactivityTimer()" style="background:var(--sky);color:white;border:none;border-radius:8px;padding:6px 14px;font-size:12px;font-weight:600;font-family:'Inter',sans-serif;cursor:pointer;white-space:nowrap;">Stay signed in</button>
-</div>
-
-<div id="checksheet-overlay">
-  <div id="checksheet-toolbar">
-    <div style="font-size:13px;font-weight:600;color:var(--navy);">📊 Inventory check sheet preview</div>
-    <div style="display:flex;gap:8px;">
-      <button class="btn" onclick="window.print()">🖨 Print</button>
-      <button class="btn btn-sec" onclick="closeInventoryCheckSheet()">✕ Close</button>
-    </div>
-  </div>
-  <div id="checksheet-body"></div>
 </div>
 
 </body>
