@@ -80,6 +80,10 @@ ARCHIVE_INDEX_FIELDS = [
     "awb", "flight", "eta", "airline", "pol", "pod",
     "cname", "cphone", "status", "pcs_manifested",
     "date_delivered", "archived_at",
+    # A few more small scalar fields so the Deliveries report (admin-only)
+    # can show archived deliveries too, without pulling full records
+    # (delivery_history / hawbs breakdowns) for every archived AWB.
+    "pcs_delivered", "collector_name", "collector_id",
 ]
 
 def _archive_index_row(rec):
