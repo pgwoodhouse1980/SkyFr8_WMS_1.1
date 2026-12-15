@@ -119,6 +119,7 @@ tr:hover td.act-cell{background:var(--off);}
     <button onclick="showTab('inventory')">📊 Inventory</button>
     <button onclick="showTab('reports')">📈 Reports</button>
     <button onclick="showTab('customers')">📇 Customers</button>
+    <button class="admin-only" onclick="showTab('archive')" style="display:none;">🗄 Archive</button>
     <button class="admin-only" onclick="showTab('actlog')" style="display:none;">📋 Activity log</button>
     <button class="admin-only" onclick="showTab('backup')" style="display:none;">🗂 Data Management</button>
     <button class="admin-only" onclick="showTab('users')" style="display:none;">👥 Users</button>
@@ -557,6 +558,57 @@ tr:hover td.act-cell{background:var(--off);}
           <tbody id="customers-table"><tr><td colspan="10" class="loading">Loading...</td></tr></tbody>
         </table>
       </div>
+    </div>
+  </div>
+
+  <!-- ARCHIVE TAB -->
+  <div id="tab-archive" class="sh">
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:.25rem;">
+        <div class="card-title" style="margin-bottom:0;">🗄 Archive</div>
+        <button class="btn btn-sec admin-only" style="display:none;" onclick="toggleAutoArchiveForm()">⚙ Bulk archive old shipments</button>
+      </div>
+      <div style="font-size:13px;color:var(--ts);margin-bottom:1rem;">
+        Older shipments live here, out of the main Shipments list, so that search there stays fast. Basic info (AWB, flight, consignee, status) is always available below — open a record to pull its full details.
+      </div>
+
+      <div id="auto-archive-form-wrap" style="display:none;background:var(--off);border:1px solid var(--border);border-radius:var(--r);padding:1rem;margin-bottom:1rem;">
+        <div class="fg">
+          <div class="fgrp"><label>Status to archive</label>
+            <select id="aa-status"><option value="Delivered">Delivered</option></select>
+          </div>
+          <div class="fgrp"><label>Older than (days)</label>
+            <input type="number" id="aa-days" min="1" value="90"/>
+          </div>
+        </div>
+        <div class="hint" style="margin-bottom:.75rem;">For Delivered shipments, age is measured from the delivery date. This moves matching records out of Shipments into the Archive below — it can be undone per-record with Restore.</div>
+        <div id="auto-archive-msg" class="fmsg"></div>
+        <button class="btn" onclick="runAutoArchive()">Archive matching shipments</button>
+        <button class="btn btn-sec" onclick="toggleAutoArchiveForm()">Cancel</button>
+      </div>
+
+      <div class="sbar">
+        <input type="text" id="archive-search" oninput="filterArchive()" placeholder="Search by AWB, consignee, flight or status..."/>
+        <button onclick="document.getElementById('archive-search').value='';filterArchive();">✕ Clear</button>
+      </div>
+      <div style="font-size:12px;color:var(--tm);margin-bottom:.5rem;" id="archive-summary"></div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>AWB</th><th>Consignee</th><th>Flight</th><th>Route</th><th>Status</th><th>Archived</th><th class="act-cell"></th></tr></thead>
+          <tbody id="archive-table"><tr><td colspan="7" class="loading">Click the Archive tab to load…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ARCHIVED RECORD DETAIL MODAL -->
+  <div id="archive-detail-modal" style="display:none;position:fixed;inset:0;background:rgba(11,31,58,.45);z-index:1800;align-items:center;justify-content:center;padding:1rem;">
+    <div style="background:white;border-radius:var(--rl);padding:1.5rem;max-width:560px;width:100%;max-height:85vh;overflow-y:auto;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;">
+        <div class="card-title" style="margin-bottom:0;">Archived shipment</div>
+        <button class="btn-sec btn" style="padding:4px 10px;" onclick="closeArchiveDetail()">✕</button>
+      </div>
+      <div id="archive-detail-body" style="font-size:13px;"></div>
     </div>
   </div>
 
@@ -1178,6 +1230,7 @@ function renderTable(data,overdueDays){
       <td class="act-cell"><div class="act-row">
         <button class="btn-edit" style="color:var(--it);border-color:#B8DFC6;" onclick="openNotify('${c.awb}')">📣 Notify</button>
         <button class="btn-edit" onclick="openEdit('${c.awb}')">✏️ Edit</button>
+        ${isAdminUser?`<button class="btn-edit" style="color:var(--ts);" onclick="archiveCargo('${c.awb}')" title="Move to Archive — keeps basic info searchable without slowing down this list">🗄 Archive</button>`:''}
         <button class="btn-del" onclick="deleteCargo('${c.awb}')">🗑</button>
       </div></td>
     </tr>`;
@@ -1655,6 +1708,141 @@ async function deleteCargo(awb){
   if(!confirm(msg))return;
   try{await fetch('/api/shipments/'+encodeURIComponent(awb)+'/bin',{method:'POST'});await loadCargos();await loadBin();updateBinBadge();}
   catch(e){alert('Move to bin failed.');}
+}
+
+// ── ARCHIVE ────────────────────────────────────────────
+// Archived records are moved server-side out of /api/shipments entirely, so the
+// Shipments tab's default search/table stays fast regardless of how many
+// shipments pile up over time. Only a lightweight index (AWB, flight,
+// consignee, status) is kept loaded here; full detail is fetched on demand.
+let archiveIndex=[], archiveLoaded=false;
+
+async function loadArchive(){
+  const tb=document.getElementById('archive-table');
+  try{
+    const r=await fetch('/api/archive');
+    if(r.status===401){window.location.href='/login';return;}
+    archiveIndex=await r.json();
+    archiveLoaded=true;
+    filterArchive();
+  }catch(e){
+    tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:#C0392B;padding:1.5rem;">Could not load archive.</td></tr>';
+  }
+}
+
+function renderArchiveTable(data){
+  const tb=document.getElementById('archive-table');
+  if(!data.length){tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--tm);padding:1.5rem;">No archived shipments found.</td></tr>';return;}
+  tb.innerHTML=data.map(a=>`
+    <tr>
+      <td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${a.awb}</td>
+      <td><div style="font-weight:500;">${a.cname||'—'}</div><div style="font-size:10px;color:var(--ts)">${a.cphone||''}</div></td>
+      <td>${a.flight||'—'}·${formatDate(a.eta)}</td>
+      <td>${a.pol||'—'}→${a.pod||'—'}</td>
+      <td><span class="badge ${badgeCls(a.status)}">${a.status||'—'}</span></td>
+      <td style="font-size:11px;color:var(--tm);">${formatDate(a.archived_at)}</td>
+      <td class="act-cell"><div class="act-row">
+        <button class="btn-edit" onclick="openArchiveDetail('${a.awb}')">👁 View</button>
+        <button class="btn-edit" style="color:var(--it);" onclick="restoreArchived('${a.awb}')">↩ Restore</button>
+      </div></td>
+    </tr>`).join('');
+}
+
+function filterArchive(){
+  const q=(document.getElementById('archive-search').value||'').toLowerCase();
+  const filtered=!q?archiveIndex:archiveIndex.filter(a=>
+    (a.awb||'').toLowerCase().includes(q)||
+    (a.cname||'').toLowerCase().includes(q)||
+    (a.flight||'').toLowerCase().includes(q)||
+    (a.status||'').toLowerCase().includes(q));
+  renderArchiveTable(filtered);
+  document.getElementById('archive-summary').textContent=`Showing ${filtered.length} of ${archiveIndex.length} archived shipment${archiveIndex.length!==1?'s':''}`;
+}
+
+async function archiveCargo(awb){
+  const c=cargos.find(x=>x.awb===awb);if(!c)return;
+  const msg=`Move this record to the Archive?\n\nAWB: ${c.awb}\nConsignee: ${c.cname}\nFlight: ${c.flight} · ${formatDate(c.eta)}\nStatus: ${c.status}\n\nIt leaves the main Shipments list but stays searchable from the Archive tab, and can be restored at any time.`;
+  if(!confirm(msg))return;
+  try{
+    const res=await fetch('/api/shipments/'+encodeURIComponent(awb)+'/archive',{method:'POST'});
+    if(!res.ok){const data=await res.json();alert(data.error||'Archive failed.');return;}
+    await loadCargos();
+    archiveLoaded=false; // force a refresh next time the Archive tab is opened
+  }catch(e){alert('Network error — archive failed.');}
+}
+
+async function restoreArchived(awb){
+  if(!confirm(`Restore AWB ${awb} back into the active Shipments list?`))return;
+  try{
+    const res=await fetch('/api/archive/'+encodeURIComponent(awb)+'/restore',{method:'POST'});
+    const data=await res.json();
+    if(!res.ok){alert(data.error||'Restore failed.');return;}
+    await loadArchive();
+    await loadCargos();
+  }catch(e){alert('Network error — restore failed.');}
+}
+
+async function openArchiveDetail(awb){
+  const modal=document.getElementById('archive-detail-modal');
+  const body=document.getElementById('archive-detail-body');
+  body.innerHTML='<div class="loading">Loading full record…</div>';
+  modal.style.display='flex';
+  try{
+    const r=await fetch('/api/archive/'+encodeURIComponent(awb));
+    const a=await r.json();
+    if(!r.ok){body.innerHTML=`<div style="color:#C0392B;">${a.error||'Could not load this record.'}</div>`;return;}
+    const row=(label,val)=>val?`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span style="color:var(--ts);">${label}</span><span style="text-align:right;max-width:60%;">${val}</span></div>`:'';
+    body.innerHTML=`
+      ${row('AWB',a.awb)}
+      ${row('Status',`<span class="badge ${badgeCls(a.status)}">${a.status||'—'}</span>`)}
+      ${row('Flight',`${a.flight||'—'} · ${formatDate(a.eta)}`)}
+      ${row('Route',`${a.pol||'—'} → ${a.pod||'—'}`)}
+      ${row('Airline',a.airline)}
+      ${row('Pieces manifested',a.pcs_manifested)}
+      ${row('Pieces delivered',a.pcs_delivered)}
+      ${row('Date delivered',a.date_delivered?formatDate(a.date_delivered):'')}
+      ${row('Consignee',a.cname)}
+      ${row('Consignee phone',a.cphone)}
+      ${row('Consignee address',[a.c_street,a.c_city,a.c_parish,a.c_country].filter(Boolean).join(', '))}
+      ${row('Shipper',a.sname)}
+      ${row('Description',a.desc)}
+      ${row('Archived',formatDateTime(a.archived_at))}
+      <div style="margin-top:1rem;display:flex;gap:8px;justify-content:flex-end;">
+        <button class="btn btn-sec" onclick="closeArchiveDetail()">Close</button>
+        <button class="btn" onclick="closeArchiveDetail();restoreArchived('${a.awb}')">↩ Restore to Shipments</button>
+      </div>`;
+  }catch(e){body.innerHTML='<div style="color:#C0392B;">Network error loading this record.</div>';}
+}
+function closeArchiveDetail(){document.getElementById('archive-detail-modal').style.display='none';}
+
+function toggleAutoArchiveForm(){
+  const el=document.getElementById('auto-archive-form-wrap');
+  el.style.display=el.style.display==='none'?'block':'none';
+}
+
+async function runAutoArchive(){
+  const status=document.getElementById('aa-status').value;
+  const days=parseInt(document.getElementById('aa-days').value);
+  const msgEl=document.getElementById('auto-archive-msg');
+  msgEl.style.display='none';
+  if(isNaN(days)||days<1){
+    msgEl.className='fmsg fmsg-err';msgEl.textContent='Enter a valid number of days.';msgEl.style.display='block';
+    return;
+  }
+  if(!confirm(`Archive all ${status} shipments older than ${days} day(s)? This can be undone per-record from the Archive tab.`))return;
+  try{
+    const res=await fetch('/api/archive/auto',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status,older_than_days:days})});
+    const data=await res.json();
+    if(!res.ok){
+      msgEl.className='fmsg fmsg-err';msgEl.textContent=data.error||'Bulk archive failed.';msgEl.style.display='block';
+      return;
+    }
+    msgEl.className='fmsg fmsg-ok';msgEl.textContent=`Archived ${data.archived.length} shipment(s).`;msgEl.style.display='block';
+    await loadCargos();
+    await loadArchive();
+  }catch(e){
+    msgEl.className='fmsg fmsg-err';msgEl.textContent='Network error during bulk archive.';msgEl.style.display='block';
+  }
 }
 
 // ── EDIT MODAL ────────────────────────────────────────
@@ -3103,7 +3291,7 @@ async function emptyBin(){
 
 // ── SHOW TAB ──────────────────────────────────────────
 function showTab(tab){
-  ['cargo','delivery','storage','flights','inventory','reports','customers','bin','users','actlog','backup'].forEach(t=>{
+  ['cargo','delivery','storage','flights','inventory','reports','customers','archive','bin','users','actlog','backup'].forEach(t=>{
     const el=document.getElementById('tab-'+t);
     if(el) el.classList.toggle('sh', t!==tab);
   });
@@ -3117,6 +3305,11 @@ function showTab(tab){
   if(tab==='inventory')renderInventory();
   if(tab==='reports')renderReports();
   if(tab==='customers'){loadCustomers().then(renderCustomersTable);}
+  if(tab==='archive'&&isAdminUser){
+    // Lazy-loaded on first visit only — the whole point of archiving is to
+    // keep this off the critical path for everyday Shipments use.
+    if(!archiveLoaded){loadArchive();}
+  }
   if(tab==='bin')renderBinTable();
   if(tab==='users')renderUsersTable();
   if(tab==='actlog')loadActivityLog();
@@ -3124,6 +3317,7 @@ function showTab(tab){
 
 // ── SESSION / ROLE ─────────────────────────────────────
 let currentUsername='';
+let isAdminUser=false;
 async function initSession(){
   try{
     const r=await fetch('/api/session');
@@ -3132,9 +3326,11 @@ async function initSession(){
     currentUsername=s.username||'';
     const badge=document.getElementById('header-username');
     if(badge) badge.textContent=s.username+(s.role==='admin'?' · Admin':'');
-    if(s.role==='admin'){
+    isAdminUser = s.role==='admin';
+    if(isAdminUser){
       document.querySelectorAll('.admin-only').forEach(el=>el.style.display='');
     }
+    renderTable(cargos); // re-render so the Archive row-action shows/hides per the role we just learned
   }catch(e){/* not logged in or network error - ignore, page will redirect via server on next nav */}
 }
 
