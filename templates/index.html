@@ -127,10 +127,13 @@ tr:hover td.act-cell{background:var(--off);}
   </div>
 
   <div class="metrics">
-    <div class="metric"><div class="ml">Total AWBs</div><div class="mv" id="m-total">—</div></div>
-    <div class="metric"><div class="ml">On-hand</div><div class="mv" id="m-arrived" style="color:var(--st)">—</div></div>
-    <div class="metric"><div class="ml">Manifested</div><div class="mv" id="m-transit" style="color:var(--it)">—</div></div>
-    <div class="metric"><div class="ml">Delivered</div><div class="mv" id="m-delivered" style="color:var(--pvt)">—</div></div>
+    <!-- Admin-only: these four reflect true all-time totals (active + archived), as a
+         single combined number. Non-admin staff don't see them, so there's no
+         active-only / all-time mismatch for them to notice. -->
+    <div class="metric admin-only" style="display:none;"><div class="ml">Total AWBs</div><div class="mv" id="m-total">—</div></div>
+    <div class="metric admin-only" style="display:none;"><div class="ml">On-hand</div><div class="mv" id="m-arrived" style="color:var(--st)">—</div></div>
+    <div class="metric admin-only" style="display:none;"><div class="ml">Manifested</div><div class="mv" id="m-transit" style="color:var(--it)">—</div></div>
+    <div class="metric admin-only" style="display:none;"><div class="ml">Delivered</div><div class="mv" id="m-delivered" style="color:var(--pvt)">—</div></div>
     <div class="metric clickable" onclick="showNotifyView('pending')" title="Jump to Shipments, filtered to these"><div class="ml">🔔 Not notified</div><div class="mv" id="m-notify-pending" style="color:var(--wt)">—</div></div>
     <div class="metric clickable" onclick="showNotifyView('awaiting')" title="Jump to Shipments, filtered to these"><div class="ml">📣 Notified · awaiting pickup</div><div class="mv" id="m-notify-awaiting" style="color:var(--it)">—</div></div>
   </div>
@@ -319,8 +322,9 @@ tr:hover td.act-cell{background:var(--off);}
         <button class="btn" onclick="saveDelivery()">💾 Save delivery</button>
       </div>
     </div>
-    <div class="card">
+    <div class="card admin-only" style="display:none;">
       <div class="card-title">📋 Recent deliveries</div>
+      <div style="font-size:12px;color:var(--ts);margin-bottom:.75rem;">Includes archived shipments — rows marked <span class="badge b-t" style="font-size:10px;">Archived</span> don't have a piece-by-piece delivery history on file.</div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:1rem;">
         <label style="font-size:13px;font-weight:500;">Delivered on</label>
         <input type="date" id="del-filter-date" onchange="renderDeliveriesTable()" style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);background:var(--off);"/>
@@ -1156,11 +1160,23 @@ async function loadBin(){
 }
 
 // ── METRICS ───────────────────────────────────────────
+// Total AWBs / On-hand / Manifested / Delivered are admin-only (see their
+// admin-only class in the markup) and show true all-time totals: active
+// shipments (cargos) PLUS whatever has been moved to the Archive, combined
+// into one number. Staff never see these, so there's no mismatch for them
+// to notice between an "active-only" figure and the real total.
 function updateMetrics(){
-  document.getElementById('m-total').textContent=cargos.length;
-  document.getElementById('m-arrived').textContent=cargos.filter(c=>c.status==='Arrived'||c.status==='Partially arrived').length;
-  document.getElementById('m-transit').textContent=cargos.filter(c=>c.status==='Manifested').length;
-  document.getElementById('m-delivered').textContent=cargos.filter(c=>c.status==='Delivered').length;
+  const archForCounts=isAdminUser?archiveIndex:[]; // only admins ever load archiveIndex anyway
+  document.getElementById('m-total').textContent=cargos.length+archForCounts.length;
+  document.getElementById('m-arrived').textContent=
+    cargos.filter(c=>c.status==='Arrived'||c.status==='Partially arrived').length+
+    archForCounts.filter(a=>a.status==='Arrived'||a.status==='Partially arrived').length;
+  document.getElementById('m-transit').textContent=
+    cargos.filter(c=>c.status==='Manifested').length+
+    archForCounts.filter(a=>a.status==='Manifested').length;
+  document.getElementById('m-delivered').textContent=
+    cargos.filter(c=>c.status==='Delivered').length+
+    archForCounts.filter(a=>a.status==='Delivered').length;
   document.getElementById('m-notify-pending').textContent=cargos.filter(c=>!c.notif_date&&c.status!=='Delivered').length;
   document.getElementById('m-notify-awaiting').textContent=cargos.filter(c=>c.notif_date&&c.status!=='Delivered').length;
 }
@@ -1730,6 +1746,8 @@ async function loadArchive(){
     archiveIndex=await r.json();
     archiveLoaded=true;
     filterArchive();
+    updateMetrics(); // archive counts feed into the admin-only all-time totals
+    renderDeliveriesTable(); // archived deliveries feed into the admin-only Recent deliveries report
   }catch(e){
     tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:#C0392B;padding:1.5rem;">Could not load archive.</td></tr>';
   }
@@ -1772,7 +1790,7 @@ async function archiveCargo(awb){
     const res=await fetch('/api/shipments/'+encodeURIComponent(awb)+'/archive',{method:'POST'});
     if(!res.ok){const data=await res.json();alert(data.error||'Archive failed.');return;}
     await loadCargos();
-    archiveLoaded=false; // force a refresh next time the Archive tab is opened
+    await loadArchive(); // refresh now so admin-only totals and the Archive tab both stay in sync
   }catch(e){alert('Network error — archive failed.');}
 }
 
@@ -2316,6 +2334,16 @@ function deliveryEventsOnDay(day){
     }
     events.push(...found);
   });
+  // Archived shipments (admin-only) only carry the lightweight index fields —
+  // no delivery_history/hawbs breakdown, no gw to prorate — so each contributes
+  // at most one event, and its weight contribution is left at 0 rather than guessed.
+  if(isAdminUser){
+    archiveIndex.forEach(a=>{
+      if(same(a.date_delivered)&&(a.pcs_delivered||a.status==='Delivered')){
+        events.push({awb:a.awb,consignee:a.cname,phone:a.cphone,pcs:a.pcs_delivered,weight:0,date:a.date_delivered,name:a.collector_name,id:a.collector_id,archived:true});
+      }
+    });
+  }
   return events.sort((a,b)=>String(a.awb).localeCompare(String(b.awb)));
 }
 
@@ -2331,7 +2359,7 @@ function renderDeliveriesForDay(day,tb){
   const totalWeight=events.reduce((s,e)=>s+(parseFloat(e.weight)||0),0);
   summary.textContent=`${events.length} deliver${events.length===1?'y':'ies'} · ${totalPcs} piece(s) · ${totalWeight.toLocaleString(undefined,{maximumFractionDigits:1})} kg on ${formatDate(day)}`;
   tb.innerHTML=events.map(e=>`<tr>
-    <td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${e.awb}${e.mawb?`<div style="font-size:10px;color:var(--ts);">MAWB ${e.mawb}</div>`:''}</td>
+    <td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${e.awb}${e.archived?' <span class="badge b-t" style="font-size:10px;">Archived</span>':''}${e.mawb?`<div style="font-size:10px;color:var(--ts);">MAWB ${e.mawb}</div>`:''}</td>
     <td><div style="font-weight:500;">${e.consignee||'—'}</div><div style="font-size:10px;color:var(--ts)">${e.phone||''}</div></td>
     <td>${e.pcs!=null&&e.pcs!==''?e.pcs:'—'}</td>
     <td>${formatDate(e.date)}</td>
@@ -2346,7 +2374,13 @@ function renderDeliveriesTable(){
   const dayFilter=(document.getElementById('del-filter-date')||{}).value||'';
   if(dayFilter){renderDeliveriesForDay(dayFilter,tb);return;}
   const sumEl=document.getElementById('del-filter-summary');if(sumEl)sumEl.textContent='';
-  const delivered=cargos.filter(c=>c.status==='Delivered'||(c.pcs_delivered&&c.pcs_delivered>0)).sort((a,b)=>(b.date_delivered||'').localeCompare(a.date_delivered||''));
+  const activeDelivered=cargos.filter(c=>c.status==='Delivered'||(c.pcs_delivered&&c.pcs_delivered>0));
+  // Archived shipments only carry the lightweight index fields (no delivery_history/
+  // hawbs), so they show as a single plain row with no expandable History button.
+  const archivedDelivered=(isAdminUser?archiveIndex:[])
+    .filter(a=>a.status==='Delivered'||(a.pcs_delivered&&a.pcs_delivered>0))
+    .map(a=>({...a,archived:true}));
+  const delivered=[...activeDelivered,...archivedDelivered].sort((a,b)=>(b.date_delivered||'').localeCompare(a.date_delivered||''));
   if(!delivered.length){tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--tm);padding:1.5rem;">No deliveries recorded yet.</td></tr>';return;}
   tb.innerHTML=delivered.map(c=>{
     const manifested=parseInt(c.pcs_manifested)||0;
@@ -2379,8 +2413,9 @@ function renderDeliveriesTable(){
         </table>
       </td></tr>`;
     }
+    const archivedBadge=c.archived?' <span class="badge b-t" style="font-size:10px;">Archived</span>':'';
     return `<tr>
-      <td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${c.awb}</td>
+      <td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${c.awb}${archivedBadge}</td>
       <td><div style="font-weight:500;">${c.cname}</div><div style="font-size:10px;color:var(--ts)">${c.cphone||''}</div></td>
       <td>${pcsDisplay}</td>
       <td>${formatDate(c.date_delivered)}</td>
@@ -3362,8 +3397,13 @@ async function initSession(){
     isAdminUser = s.role==='admin';
     if(isAdminUser){
       document.querySelectorAll('.admin-only').forEach(el=>el.style.display='');
+      // Pull the lightweight archive index now (not full records) so the
+      // admin-only totals above are correct right away, without waiting for
+      // the admin to open the Archive tab.
+      if(!archiveLoaded)loadArchive();
     }
     renderTable(cargos); // re-render so the Archive row-action shows/hides per the role we just learned
+    updateMetrics(); // re-run so Total/On-hand/Manifested/Delivered reflect the role we just learned
   }catch(e){/* not logged in or network error - ignore, page will redirect via server on next nav */}
 }
 
