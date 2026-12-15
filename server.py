@@ -27,6 +27,7 @@ ACTLOG_MAX_ENTRIES = 5000
 STORAGE_FILE          = os.path.join(os.path.dirname(__file__), "data", "courier_storage.json")
 STORAGE_SETTINGS_FILE = os.path.join(os.path.dirname(__file__), "data", "storage_settings.json")
 CUSTOMERS_FILE        = os.path.join(os.path.dirname(__file__), "data", "customers.json")
+ARCHIVE_FILE          = os.path.join(os.path.dirname(__file__), "data", "archive.json")
 
 BACKUP_FILES = {
     "shipments.json": DATA_FILE,
@@ -37,6 +38,7 @@ BACKUP_FILES = {
     "courier_storage.json": STORAGE_FILE,
     "storage_settings.json": STORAGE_SETTINGS_FILE,
     "customers.json": CUSTOMERS_FILE,
+    "archive.json": ARCHIVE_FILE,
 }
 PRE_RESTORE_DIR = os.path.join(os.path.dirname(__file__), "data", "pre_restore_backups")
 
@@ -67,6 +69,21 @@ def load_courier_storage(): return load_json(STORAGE_FILE)
 def save_courier_storage(d): save_json(STORAGE_FILE, d)
 def load_customers(): return load_json(CUSTOMERS_FILE)
 def save_customers(d): save_json(CUSTOMERS_FILE, d)
+def load_archive(): return load_json(ARCHIVE_FILE)
+def save_archive(d): save_json(ARCHIVE_FILE, d)
+
+# Fields shown in the Archive tab's list view — kept small on purpose so
+# the whole archive index loads fast no matter how many records pile up.
+# Full records (bays, hawbs, legs, remarks, addresses, etc.) only come
+# down the wire when a specific archived AWB is opened.
+ARCHIVE_INDEX_FIELDS = [
+    "awb", "flight", "eta", "airline", "pol", "pod",
+    "cname", "cphone", "status", "pcs_manifested",
+    "date_delivered", "archived_at",
+]
+
+def _archive_index_row(rec):
+    return {k: rec.get(k) for k in ARCHIVE_INDEX_FIELDS}
 
 # Jamaica's standard public holidays, pre-loaded as a starting point for the
 # storage-fee business-day calendar. Weekend-dated holidays are included too
@@ -522,6 +539,102 @@ def bulk_asycuda():
     save_shipments(shipments)
     log_activity("BULK_ASYCUDA", f"Flight {flight} {date}: {updated} AWB(s) → {asycuda}")
     return jsonify({"success": True, "updated": updated})
+
+# ── ARCHIVE ────────────────────────────────────────────
+# Archived shipments are moved out of shipments.json entirely, so the
+# default Shipments search/table (what staff use all day) stays fast as
+# the book of business grows. /api/archive returns only a lightweight
+# index (see ARCHIVE_INDEX_FIELDS) for fast lookup; full detail for one
+# AWB is fetched separately, on demand.
+@app.route("/api/archive", methods=["GET"])
+def get_archive():
+    if not is_logged_in(): return jsonify({"error": "Unauthorised"}), 401
+    if not is_admin(): return jsonify({"error": "Admin access required."}), 403
+    return jsonify([_archive_index_row(r) for r in load_archive()])
+
+@app.route("/api/archive/<awb>", methods=["GET"])
+def get_archived_shipment(awb):
+    if not is_logged_in(): return jsonify({"error": "Unauthorised"}), 401
+    if not is_admin(): return jsonify({"error": "Admin access required."}), 403
+    record = next((r for r in load_archive() if r["awb"].lower() == awb.lower()), None)
+    if not record:
+        return jsonify({"error": "AWB not found in archive."}), 404
+    return jsonify(record)
+
+@app.route("/api/shipments/<awb>/archive", methods=["POST"])
+def archive_shipment(awb):
+    if not is_logged_in(): return jsonify({"error": "Unauthorised"}), 401
+    if not is_admin(): return jsonify({"error": "Admin access required."}), 403
+    shipments = load_shipments()
+    record = next((s for s in shipments if s["awb"].lower() == awb.lower()), None)
+    if not record:
+        return jsonify({"error": "AWB not found."}), 404
+    archive = load_archive()
+    record["archived_at"] = datetime.now().isoformat()
+    archive.append(record)
+    save_archive(archive)
+    save_shipments([s for s in shipments if s["awb"].lower() != awb.lower()])
+    log_activity("ARCHIVE_SHIPMENT", f"AWB {awb}")
+    return jsonify({"success": True})
+
+@app.route("/api/archive/<awb>/restore", methods=["POST"])
+def restore_from_archive(awb):
+    if not is_logged_in(): return jsonify({"error": "Unauthorised"}), 401
+    if not is_admin(): return jsonify({"error": "Admin access required."}), 403
+    archive = load_archive()
+    record = next((r for r in archive if r["awb"].lower() == awb.lower()), None)
+    if not record:
+        return jsonify({"error": "AWB not found in archive."}), 404
+    shipments = load_shipments()
+    if any(s["awb"].lower() == awb.lower() for s in shipments):
+        return jsonify({"error": "An active shipment with this AWB already exists."}), 409
+    record.pop("archived_at", None)
+    shipments.append(record)
+    save_shipments(shipments)
+    save_archive([r for r in archive if r["awb"].lower() != awb.lower()])
+    log_activity("RESTORE_ARCHIVED_SHIPMENT", f"AWB {awb}")
+    return jsonify({"success": True})
+
+@app.route("/api/archive/auto", methods=["POST"])
+def auto_archive():
+    """Bulk-archive shipments matching a status + age rule. Admin-only since
+    it moves many records at once; everyday one-off archiving uses the
+    per-row Archive button above instead."""
+    if not is_logged_in(): return jsonify({"error": "Unauthorised"}), 401
+    if not is_admin(): return jsonify({"error": "Admin access required."}), 403
+    data = request.get_json() or {}
+    status = (data.get("status") or "Delivered").strip()
+    try:
+        older_than_days = int(data.get("older_than_days"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "older_than_days must be a number."}), 400
+    if older_than_days < 1:
+        return jsonify({"error": "older_than_days must be at least 1."}), 400
+
+    cutoff = datetime.now() - timedelta(days=older_than_days)
+    shipments = load_shipments()
+    archive = load_archive()
+    keep, moved = [], []
+    for s in shipments:
+        date_str = s.get("date_delivered") if status == "Delivered" else s.get("eta")
+        is_match = s.get("status") == status
+        is_old = False
+        if date_str:
+            try:
+                is_old = datetime.fromisoformat(date_str[:10]) < cutoff
+            except ValueError:
+                is_old = False
+        if is_match and is_old:
+            s["archived_at"] = datetime.now().isoformat()
+            archive.append(s)
+            moved.append(s["awb"])
+        else:
+            keep.append(s)
+
+    save_shipments(keep)
+    save_archive(archive)
+    log_activity("AUTO_ARCHIVE", f"Status={status}, older than {older_than_days}d: {len(moved)} AWB(s)")
+    return jsonify({"success": True, "archived": moved})
 
 # ── RECYCLE BIN ──────────────────────────────────────
 @app.route("/api/bin", methods=["GET"])
