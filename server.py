@@ -431,20 +431,27 @@ def track_shipments_public():
     q = (request.args.get("q") or "").strip()
     if not q:
         return jsonify([])
-    shipments = load_shipments()
     qn = _track_norm(q)
 
-    # Exact AWB match
-    exact = next((s for s in shipments if _track_norm(s.get("awb")) == qn), None)
-    if exact:
-        return jsonify([_track_public_row(exact)])
+    def _search(pool):
+        exact = next((s for s in pool if _track_norm(s.get("awb")) == qn), None)
+        if exact:
+            return exact
+        for s in pool:
+            for h in s.get("hawbs", []):
+                if _track_norm(h.get("hawb")) == qn:
+                    return s
+        return None
 
-    # HAWB match
-    for s in shipments:
-        for h in s.get("hawbs", []):
-            if _track_norm(h.get("hawb")) == qn:
-                return jsonify([_track_public_row(s)])
-
+    match = _search(load_shipments())
+    if not match:
+        # Fall back to the archive so a customer can still track a shipment
+        # that's since been moved out of the active list (e.g. delivered
+        # a while ago). Archive records are full shipment dicts, same shape
+        # as active ones, so the same public-field projection applies.
+        match = _search(load_archive())
+    if match:
+        return jsonify([_track_public_row(match)])
     return jsonify([])
 
 # ── SHIPMENTS ──────────────────────────────────────────
