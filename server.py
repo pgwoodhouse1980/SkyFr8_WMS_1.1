@@ -402,7 +402,7 @@ _TRACK_PUBLIC_FIELDS = [
     "hawbs",
 ]
 
-_TRACK_PUBLIC_LEG_FIELDS = ["flight","eta","airline","pol","pod","asycuda","pcs_manifested","pcs_received","status"]
+_TRACK_PUBLIC_LEG_FIELDS = ["flight","eta","airline","pol","pod","asycuda","pcs_manifested","gw","pcs_received","status"]
 
 def _track_norm(s):
     return re.sub(r"[\s\-\+]", "", (s or "")).lower()
