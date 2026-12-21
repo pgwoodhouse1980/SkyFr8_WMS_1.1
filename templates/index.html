@@ -2412,6 +2412,8 @@ function printFlightManifest(flight,date){
   const f=flights.find(x=>x.flight===flight&&x.date===date)||{flight,date};
   const esc=v=>(v==null?'':String(v)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
+  const addrLine=(street,city,parish,zip,country)=>[street,city,parish,zip,country].map(v=>(v||'').trim()).filter(Boolean).join(', ');
+
   const rows=cargos.map(c=>{
     const legs=legsForCargo(c);
     const leg=legs.find(l=>l.flight===flight&&l.eta===date);
@@ -2425,11 +2427,11 @@ function printFlightManifest(flight,date){
       awb:c.awb,
       pcs:legPcs,
       gw:(c.gw||0)*share,
-      cw:(c.cw||c.gw||0)*share,
       desc:c.desc||'',
       sname:c.sname||'',
+      saddr:addrLine(c.s_street,c.s_city,c.s_parish,c.s_zip,c.s_country),
       cname:c.cname||'',
-      asycuda:leg.asycuda||c.asycuda||''
+      caddr:addrLine(c.c_street,c.c_city,c.c_parish,c.c_zip,c.c_country)
     };
   }).filter(Boolean).sort((a,b)=>a.awb.localeCompare(b.awb));
 
@@ -2437,18 +2439,15 @@ function printFlightManifest(flight,date){
 
   const totalPcs=rows.reduce((s,r)=>s+(r.pcs||0),0);
   const totalGw=rows.reduce((s,r)=>s+(r.gw||0),0);
-  const totalCw=rows.reduce((s,r)=>s+(r.cw||0),0);
 
   const bodyRows=rows.map((r,i)=>`<tr>
       <td>${i+1}</td>
       <td style="font-family:'JetBrains Mono',monospace;">${esc(r.awb)}</td>
       <td style="text-align:right;">${r.pcs||0}</td>
       <td style="text-align:right;">${(r.gw||0).toFixed(2)}</td>
-      <td style="text-align:right;">${(r.cw||0).toFixed(2)}</td>
       <td>${esc(r.desc)}</td>
-      <td>${esc(r.sname)}</td>
-      <td>${esc(r.cname)}</td>
-      <td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${esc(r.asycuda)||'—'}</td>
+      <td>${esc(r.sname)}${r.saddr?`<br><span style="color:#4A637F;font-size:11px;">${esc(r.saddr)}</span>`:''}</td>
+      <td>${esc(r.cname)}${r.caddr?`<br><span style="color:#4A637F;font-size:11px;">${esc(r.caddr)}</span>`:''}</td>
     </tr>`).join('');
 
   const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Manifest ${esc(flight)} ${esc(date)}</title>
@@ -2481,15 +2480,15 @@ function printFlightManifest(flight,date){
       <div class="right">
         Airline: ${esc(f.airline)||'—'}<br>
         Route: ${esc(f.origin)||'—'} → ${esc(f.dest)||'—'}<br>
-        ${f.registration?`Registration: ${esc(f.registration)}<br>`:''}
+        Tail number: ${esc(f.registration)||'—'}<br>
         ${f.asycuda?`ASYCUDA ref: ${esc(f.asycuda)}`:''}
       </div>
     </div>
 
     <table>
-      <thead><tr><th>#</th><th>AWB</th><th>Pcs</th><th>Gross wt(kg)</th><th>Ch. wt(kg)</th><th>Nature of goods</th><th>Shipper</th><th>Consignee</th><th>ASYCUDA ref</th></tr></thead>
+      <thead><tr><th>#</th><th>AWB</th><th>Pcs</th><th>Gross wt(kg)</th><th>Nature of goods</th><th>Shipper</th><th>Consignee</th></tr></thead>
       <tbody>${bodyRows}
-      <tr class="total-row"><td colspan="2">Total — ${rows.length} AWB(s)</td><td>${totalPcs}</td><td>${totalGw.toFixed(2)}</td><td>${totalCw.toFixed(2)}</td><td colspan="4"></td></tr>
+      <tr class="total-row"><td colspan="2">Total — ${rows.length} AWB(s)</td><td>${totalPcs}</td><td>${totalGw.toFixed(2)}</td><td colspan="2"></td></tr>
       </tbody>
     </table>
 
