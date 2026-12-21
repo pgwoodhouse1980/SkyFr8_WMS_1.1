@@ -2412,7 +2412,11 @@ function printFlightManifest(flight,date){
   const f=flights.find(x=>x.flight===flight&&x.date===date)||{flight,date};
   const esc=v=>(v==null?'':String(v)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
-  const addrLine=(street,city,parish,zip,country)=>[street,city,parish,zip,country].map(v=>(v||'').trim()).filter(Boolean).join(', ');
+  // Builds an address as separate lines: street / city, parish, zip / country (name is handled separately).
+  const addrLines=(street,city,parish,zip,country)=>{
+    const cityLine=[city,parish,zip].map(v=>(v||'').trim()).filter(Boolean).join(', ');
+    return [street,cityLine,country].map(v=>(v||'').trim()).filter(Boolean);
+  };
 
   const rows=cargos.map(c=>{
     const legs=legsForCargo(c);
@@ -2429,9 +2433,9 @@ function printFlightManifest(flight,date){
       gw:(c.gw||0)*share,
       desc:c.desc||'',
       sname:c.sname||'',
-      saddr:addrLine(c.s_street,c.s_city,c.s_parish,c.s_zip,c.s_country),
+      saddr:addrLines(c.s_street,c.s_city,c.s_parish,c.s_zip,c.s_country),
       cname:c.cname||'',
-      caddr:addrLine(c.c_street,c.c_city,c.c_parish,c.c_zip,c.c_country)
+      caddr:addrLines(c.c_street,c.c_city,c.c_parish,c.c_zip,c.c_country)
     };
   }).filter(Boolean).sort((a,b)=>a.awb.localeCompare(b.awb));
 
@@ -2446,8 +2450,8 @@ function printFlightManifest(flight,date){
       <td style="text-align:right;">${r.pcs||0}</td>
       <td style="text-align:right;">${(r.gw||0).toFixed(2)}</td>
       <td>${esc(r.desc)}</td>
-      <td>${esc(r.sname)}${r.saddr?`<br><span style="color:#4A637F;font-size:11px;">${esc(r.saddr)}</span>`:''}</td>
-      <td>${esc(r.cname)}${r.caddr?`<br><span style="color:#4A637F;font-size:11px;">${esc(r.caddr)}</span>`:''}</td>
+      <td>${esc(r.sname)}${r.saddr.length?`<br><span style="color:#4A637F;font-size:11px;">${r.saddr.map(esc).join('<br>')}</span>`:''}</td>
+      <td>${esc(r.cname)}${r.caddr.length?`<br><span style="color:#4A637F;font-size:11px;">${r.caddr.map(esc).join('<br>')}</span>`:''}</td>
     </tr>`).join('');
 
   const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Manifest ${esc(flight)} ${esc(date)}</title>
