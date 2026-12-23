@@ -1072,6 +1072,10 @@ tr:hover td.act-cell{background:var(--off);}
       <input id="ntf-person" placeholder="Name of person you contacted"/>
       <span class="hint">Who you actually reached — defaults to the consignee, but edit it if you spoke to someone else (e.g. an office contact).</span>
     </div>
+    <div class="fgrp" style="margin-bottom:.5rem;">
+      <label style="display:flex;align-items:center;gap:6px;font-weight:400;cursor:pointer;"><input type="checkbox" id="ntf-ch-loaded" style="width:16px;height:16px;" onchange="refreshNotifyMessage()"/> ✈️ Marked for loading</label>
+      <span class="hint">Tick only if you can see loading information for this flight — this adds the "marked as loaded" line to the message below.</span>
+    </div>
     <div class="fgrp" style="margin-bottom:.75rem;">
       <div style="display:flex;align-items:center;justify-content:space-between;">
         <label style="margin-bottom:0;">Message</label>
@@ -2986,13 +2990,28 @@ let notifyingFlight=null; // {flight,date} when the bulk per-flight list is open
 
 // leg: the specific leg this notification is about (required by caller now).
 // partNum/partTotal: 1-based part number and total leg count, for the "Part X of Y" wording.
-function notifyDefaultMessage(c,leg,partNum,partTotal){
+// loaded: whether to state the shipment was marked as loaded — only true once staff can
+// actually see loading information, otherwise the message just confirms it was manifested.
+function notifyDefaultMessage(c,leg,partNum,partTotal,loaded){
   leg=leg||{};
   const flightNo=leg.flight||c.flight||'';
   const etaStr=formatDate(leg.eta||c.eta);
   const asycudaRef=leg.asycuda||c.asycuda||'N/A';
   const partTag=(partTotal>1)?` (Part ${partNum} of ${partTotal})`:'';
-  return `Good Day,\n\nPlease be advised that ${c.cname||'[Consignee]'}, ${c.awb}${partTag}, was manifested and marked as loaded on ${flightNo}/${etaStr}. ASYCUDA reference is ${asycudaRef}.\n\nPlease note that operational constraints can result in shipments being removed from the flight.`;
+  const statusPhrase=loaded?'was manifested and marked as loaded':'was manifested';
+  return `Good Day,\n\nPlease be advised that ${c.cname||'[Consignee]'}, ${c.awb}${partTag}, ${statusPhrase} on ${flightNo}/${etaStr}. ASYCUDA reference is ${asycudaRef}.\n\nPlease note that operational constraints can result in shipments being removed from the flight.`;
+}
+
+// Context of the currently-open notify panel, kept so refreshNotifyMessage() can
+// rebuild the text when the "Marked for loading" checkbox is toggled, without
+// needing to re-run openNotify().
+let notifyingContext=null;
+
+function refreshNotifyMessage(){
+  if(!notifyingContext)return;
+  const {c,leg,partNum,partTotal}=notifyingContext;
+  const loaded=document.getElementById('ntf-ch-loaded').checked;
+  document.getElementById('ntf-msg-text').value=notifyDefaultMessage(c,leg,partNum,partTotal,loaded);
 }
 
 // legFlight/legDate: pins the panel to one specific leg (e.g. when opened from the
@@ -3016,7 +3035,9 @@ function openNotify(awb,legFlight,legDate){
   document.getElementById('ntf-phone').value=phone;
   document.getElementById('ntf-email').value=email;
   document.getElementById('ntf-person').value=c.cname||'';
-  document.getElementById('ntf-msg-text').value=notifyDefaultMessage(c,leg,legIdx+1,legs.length);
+  notifyingContext={c,leg,partNum:legIdx+1,partTotal:legs.length};
+  document.getElementById('ntf-ch-loaded').checked=false;
+  document.getElementById('ntf-msg-text').value=notifyDefaultMessage(c,leg,legIdx+1,legs.length,false);
   ['whatsapp','sms','email','phone'].forEach(ch=>{document.getElementById('ntf-ch-'+ch).checked=false;});
   const prevEl=document.getElementById('ntf-prev');
   prevEl.textContent=c.notif_date?`Last notified ${formatDate(c.notif_date)} via ${c.notif_method||'—'}${c.notif_person?' by '+c.notif_person:''}.`:'Not yet notified for this shipment.';
@@ -3049,6 +3070,7 @@ function closeNotify(){
   document.getElementById('notify-overlay').style.display='none';
   if(!notifyingFlight)document.body.style.overflow='';
   notifyingAwb=null;
+  notifyingContext=null;
 }
 
 async function markNotified(){
