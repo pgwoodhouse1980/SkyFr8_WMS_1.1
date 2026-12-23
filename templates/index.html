@@ -1073,8 +1073,11 @@ tr:hover td.act-cell{background:var(--off);}
       <span class="hint">Who you actually reached — defaults to the consignee, but edit it if you spoke to someone else (e.g. an office contact).</span>
     </div>
     <div class="fgrp" style="margin-bottom:.75rem;">
-      <label>Message</label>
-      <textarea id="ntf-msg-text" rows="4" style="padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);resize:vertical;"></textarea>
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <label style="margin-bottom:0;">Message</label>
+        <button type="button" id="ntf-copy-btn" onclick="copyNotifyMessage()" style="background:var(--off);border:1px solid var(--border);border-radius:var(--r);padding:4px 10px;cursor:pointer;font-size:12px;font-family:'Inter',sans-serif;color:var(--tp);">📋 Copy</button>
+      </div>
+      <textarea id="ntf-msg-text" rows="5" style="padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:'Inter',sans-serif;color:var(--tp);resize:vertical;"></textarea>
       <span class="hint">For your reference while you reach out — nothing is sent automatically from here.</span>
     </div>
     <div class="fgrp" style="margin-bottom:.75rem;">
@@ -2981,33 +2984,65 @@ document.getElementById('fl-manifest-overlay').addEventListener('click',function
 let notifyingAwb=null;
 let notifyingFlight=null; // {flight,date} when the bulk per-flight list is open
 
-function notifyDefaultMessage(c){
-  const legs=legsForCargo(c);
-  const leg=legs.find(l=>l.status==='Manifested')||legs[legs.length-1]||{};
+// leg: the specific leg this notification is about (required by caller now).
+// partNum/partTotal: 1-based part number and total leg count, for the "Part X of Y" wording.
+function notifyDefaultMessage(c,leg,partNum,partTotal){
+  leg=leg||{};
   const flightNo=leg.flight||c.flight||'';
   const etaStr=formatDate(leg.eta||c.eta);
   const asycudaRef=leg.asycuda||c.asycuda||'N/A';
-  return `Good Day,\n\nPlease be advised that ${c.cname||'[Consignee]'}, ${c.awb}, was manifested and marked as loaded on ${flightNo}/${etaStr}. ASYCUDA reference is ${asycudaRef}.`;
+  const partTag=(partTotal>1)?` (Part ${partNum} of ${partTotal})`:'';
+  return `Good Day,\n\nPlease be advised that ${c.cname||'[Consignee]'}, ${c.awb}${partTag}, was manifested and marked as loaded on ${flightNo}/${etaStr}. ASYCUDA reference is ${asycudaRef}.\n\nPlease note that shipments can be offloaded before loading and can be due to operational constraints.`;
 }
 
-function openNotify(awb){
+// legFlight/legDate: pins the panel to one specific leg (e.g. when opened from the
+// per-flight bulk notify list, so a part-shipment shows that part's own details
+// rather than defaulting to whichever leg happens to come first). Omit both to get
+// the old default behaviour (first Manifested leg, or the last leg if none is).
+function openNotify(awb,legFlight,legDate){
   const c=cargos.find(x=>x.awb===awb);
   if(!c)return;
   notifyingAwb=awb;
+  const legs=legsForCargo(c);
+  let legIdx=(legFlight!=null&&legDate!=null)?legs.findIndex(l=>l.flight===legFlight&&l.eta===legDate):-1;
+  if(legIdx<0)legIdx=legs.findIndex(l=>l.status==='Manifested');
+  if(legIdx<0)legIdx=legs.length-1;
+  const leg=legs[legIdx]||{};
   const cust=(typeof customerRecordFor==='function')?customerRecordFor(c.cname):null;
   const phone=(c.cphone||(cust&&cust.phone)||'').trim();
   const email=((cust&&cust.email)||'').trim();
-  document.getElementById('ntf-label').textContent=c.awb+' · '+(c.cname||'');
+  const partTag=(legs.length>1)?` · Part ${legIdx+1} of ${legs.length}`:'';
+  document.getElementById('ntf-label').textContent=c.awb+' · '+(c.cname||'')+partTag;
   document.getElementById('ntf-phone').value=phone;
   document.getElementById('ntf-email').value=email;
   document.getElementById('ntf-person').value=c.cname||'';
-  document.getElementById('ntf-msg-text').value=notifyDefaultMessage(c);
+  document.getElementById('ntf-msg-text').value=notifyDefaultMessage(c,leg,legIdx+1,legs.length);
   ['whatsapp','sms','email','phone'].forEach(ch=>{document.getElementById('ntf-ch-'+ch).checked=false;});
   const prevEl=document.getElementById('ntf-prev');
   prevEl.textContent=c.notif_date?`Last notified ${formatDate(c.notif_date)} via ${c.notif_method||'—'}${c.notif_person?' by '+c.notif_person:''}.`:'Not yet notified for this shipment.';
   document.getElementById('ntf-status').style.display='none';
   document.getElementById('notify-overlay').style.display='block';
   document.body.style.overflow='hidden';
+}
+
+function copyNotifyMessage(){
+  const ta=document.getElementById('ntf-msg-text');
+  const btn=document.getElementById('ntf-copy-btn');
+  const done=ok=>{
+    const old=btn.textContent;
+    btn.textContent=ok?'✓ Copied':'Could not copy';
+    setTimeout(()=>{btn.textContent=old;},1500);
+  };
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(ta.value).then(()=>done(true)).catch(()=>done(false));
+  }else{
+    try{
+      ta.select();
+      document.execCommand('copy');
+      ta.setSelectionRange(0,0);
+      done(true);
+    }catch(e){done(false);}
+  }
 }
 
 function closeNotify(){
@@ -3072,13 +3107,15 @@ function renderNotifyFlightRows(){
     return;
   }
   emptyEl.style.display='none';
+  const flAttr=String(notifyingFlight.flight).replace(/'/g,"\\'");
+  const dtAttr=String(notifyingFlight.date).replace(/'/g,"\\'");
   tb.innerHTML=matches.map(c=>{
     const notifiedTag=c.notif_date?`<span style="font-size:10px;color:var(--st);">✓ notified ${formatDate(c.notif_date)}</span>`:`<span style="font-size:10px;color:var(--tm);">not yet notified</span>`;
     return `<tr>
       <td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${c.awb}</td>
       <td>${c.cname||'—'}</td>
       <td>${notifiedTag}</td>
-      <td class="act-cell"><button class="btn-edit" style="color:var(--it);border-color:#B8DFC6;" onclick="openNotify('${c.awb}')">📣 Notify</button></td>
+      <td class="act-cell"><button class="btn-edit" style="color:var(--it);border-color:#B8DFC6;" onclick="openNotify('${c.awb}','${flAttr}','${dtAttr}')">📣 Notify</button></td>
     </tr>`;
   }).join('');
 }
