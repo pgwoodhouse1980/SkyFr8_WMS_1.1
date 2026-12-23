@@ -2992,7 +2992,7 @@ function notifyDefaultMessage(c,leg,partNum,partTotal){
   const etaStr=formatDate(leg.eta||c.eta);
   const asycudaRef=leg.asycuda||c.asycuda||'N/A';
   const partTag=(partTotal>1)?` (Part ${partNum} of ${partTotal})`:'';
-  return `Good Day,\n\nPlease be advised that ${c.cname||'[Consignee]'}, ${c.awb}${partTag}, was manifested and marked as loaded on ${flightNo}/${etaStr}. ASYCUDA reference is ${asycudaRef}.\n\nPlease note that shipments can be offloaded before loading and can be due to operational constraints.`;
+  return `Good Day,\n\nPlease be advised that ${c.cname||'[Consignee]'}, ${c.awb}${partTag}, was manifested and marked as loaded on ${flightNo}/${etaStr}. ASYCUDA reference is ${asycudaRef}.\n\nPlease note that operational constraints can result in shipments being removed from the flight.`;
 }
 
 // legFlight/legDate: pins the panel to one specific leg (e.g. when opened from the
