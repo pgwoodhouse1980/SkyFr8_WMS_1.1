@@ -4253,9 +4253,9 @@ async function previewManifest(){
     }
 
     manifestRows=data.rows.map((r,i)=>({...r, _id:i, _include: r.is_skyfr8 && !r.duplicate}));
-    const excluded=manifestRows.filter(r=>!r.is_skyfr8).length;
+    const flagged=manifestRows.filter(r=>!r.is_skyfr8).length;
     const dupes=manifestRows.filter(r=>r.duplicate).length;
-    setManifestMsg('ok',`Found ${manifestRows.length} row(s).`+(excluded?` ${excluded} excluded (different agent).`:'')+(dupes?` ${dupes} already exist.`:''));
+    setManifestMsg('ok',`Found ${manifestRows.length} row(s).`+(flagged?` ${flagged} flagged as different agent (unchecked — tick to include).`:'')+(dupes?` ${dupes} already exist.`:''));
     renderManifestReview();
   }catch(e){
     setManifestMsg('err','Network error while reading the file.');
@@ -4425,12 +4425,12 @@ function renderManifestReview(){
         </tr></thead>
         <tbody>
         ${manifestRows.map(r=>{
-          const disabled = !r.is_skyfr8;
-          const badge = !r.is_skyfr8
+          const flagged = !r.is_skyfr8;
+          const badge = flagged
             ? '<span class="badge b-d">Different agent</span>'
             : r.duplicate ? '<span class="badge b-t">Already exists</span>' : '';
-          return `<tr style="${disabled?'opacity:0.45;':''}">
-            <td><input type="checkbox" ${r._include?'checked':''} ${disabled?'disabled':''} onchange="toggleManifestRow(${r._id},this.checked)"/></td>
+          return `<tr style="${flagged?'opacity:0.7;':''}">
+            <td><input type="checkbox" ${r._include?'checked':''} onchange="toggleManifestRow(${r._id},this.checked)"/></td>
             <td style="font-family:'JetBrains Mono',monospace;font-size:12px;">${r.awb}</td>
             <td>${manifestField(r._id,'flight','text')}</td>
             <td>${manifestField(r._id,'eta','date')}</td>
