@@ -3005,8 +3005,18 @@ function notifyDefaultMessage(c,leg,partNum,partTotal,loaded){
   const partTag=(partTotal>1)?` (Part ${partNum} of ${partTotal})`:'';
   const statusPhrase=loaded?'was manifested and marked as loaded':'was manifested';
   const flightRec=flights.find(f=>f.flight.toLowerCase()===String(flightNo).toLowerCase()&&f.date===flightDate);
-  const atimeStr=flightRec&&flightRec.arrival_time?` at ${formatTimeAmPm(flightRec.arrival_time)}`:'';
-  return `Good Day,\n\nPlease be advised that ${c.cname||'[Consignee]'}, ${c.awb}${partTag}, ${statusPhrase} on ${flightNo}/${etaStr}${atimeStr}. ASYCUDA reference is ${asycudaRef}.\n\nPlease note that operational constraints can result in shipments being removed from the flight.`;
+  let arrivalSentence='';
+  if(flightRec&&flightRec.arrival_time){
+    const timeStr=formatTimeAmPm(flightRec.arrival_time);
+    const arrivalDT=new Date(`${flightDate}T${flightRec.arrival_time}`);
+    if(!isNaN(arrivalDT.getTime())){
+      // Past/now → describe the arrival as already having happened; future → as expected.
+      arrivalSentence=(arrivalDT.getTime()<=Date.now())
+        ? `The flight arrived at ${timeStr}.`
+        : `The flight is expected to arrive at ${timeStr}.`;
+    }
+  }
+  return `Good Day,\n\nPlease be advised that ${c.cname||'[Consignee]'}, ${c.awb}${partTag}, ${statusPhrase} on ${flightNo}/${etaStr}. ASYCUDA reference is ${asycudaRef}.${arrivalSentence?`\n\n${arrivalSentence}`:''}\n\nPlease note that operational constraints can result in shipments being removed from the flight.`;
 }
 
 // Converts a 24h "HH:MM" input value (from a <input type="time">) to a friendly
