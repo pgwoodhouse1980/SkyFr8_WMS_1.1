@@ -531,6 +531,7 @@ tr:hover td.act-cell{background:var(--off);}
         <div class="fgrp"><label>Flight number <span class="rs">*</span></label><input id="fl-flight" placeholder="GXA2965" oninput="flightLookup()"/><span id="fl-err-flight" class="ferr"></span></div>
         <div class="fgrp"><label>Flight date <span class="rs">*</span></label><input id="fl-date" type="date" onchange="flightLookup()"/><span id="fl-err-date" class="ferr"></span></div>
         <div class="fgrp"><label>Aircraft registration</label><input id="fl-reg" placeholder="e.g. N123SF" style="text-transform:uppercase;"/></div>
+        <div class="fgrp"><label>Arrival time</label><input id="fl-atime" type="time"/><span class="hint">Used in the customer notification message.</span></div>
       </div>
       <div id="fl-asycuda-wrap" style="display:none;">
         <div class="fsec">ASYCUDA</div>
@@ -983,6 +984,7 @@ tr:hover td.act-cell{background:var(--off);}
       <div class="fgrp"><label>Flight number <span class="rs">*</span></label><input id="fle-flight" class="req"/><span id="fle-err-flight" class="ferr"></span></div>
       <div class="fgrp"><label>Flight date <span class="rs">*</span></label><input id="fle-date" type="date" class="req"/><span id="fle-err-date" class="ferr"></span></div>
       <div class="fgrp"><label>Aircraft registration</label><input id="fle-reg" style="text-transform:uppercase;"/></div>
+      <div class="fgrp"><label>Arrival time</label><input id="fle-atime" type="time"/><span class="hint">Used in the customer notification message.</span></div>
     </div>
     <div class="fsec">ASYCUDA</div>
     <div class="fg"><div class="fgrp"><label>ASYCUDA reference number</label><input id="fle-asycuda" placeholder="e.g. JMKIN-2026-1514"/><span class="hint">Saving will apply this to all matching shipments</span></div></div>
@@ -2586,7 +2588,7 @@ function renderFlightsTable(){
     const arriveBtn=manifestedCount>0?`<button class="btn-edit" style="color:var(--st);border-color:#B8DFC6;" onclick="openArriveAll('${f.flight}','${f.date}')">📥 Arrive all (${manifestedCount})</button>`:'';
     const notifyBtn=manifestedCount>0?`<button class="btn-edit" style="color:var(--it);border-color:#B8DFC6;" onclick="openNotifyFlight('${f.flight}','${f.date}')">📣 Notify (${manifestedCount})</button>`:'';
     const manifestBtn=`<button class="btn-edit" style="color:var(--navy);border-color:#C7D3E0;" onclick="openFlightManifestPicker('${f.flight}','${f.date}')">📄 Manifest</button>`;
-    return `<tr><td style="font-weight:500;">${f.flight}</td><td>${formatDate(f.date)}</td><td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${f.registration||'—'}</td><td>${f.origin}→${f.dest}</td><td>${f.airline||'—'}</td><td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${f.asycuda||'—'}</td><td><span class="badge b-t">${shipCount} shipment${shipCount!==1?'s':''}</span></td><td class="act-cell"><div class="act-row">${manifestBtn}${arriveBtn}${notifyBtn}<button class="btn-edit" onclick="openFlightEdit('${f.flight}','${f.date}')">✏️ Edit</button><button class="btn-del" onclick="deleteFlight('${f.flight}','${f.date}')">🗑</button></div></td></tr>`;
+    return `<tr><td style="font-weight:500;">${f.flight}</td><td>${formatDate(f.date)}${f.arrival_time?`<br><span style="font-size:11px;color:var(--tm);">${f.arrival_time}</span>`:''}</td><td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${f.registration||'—'}</td><td>${f.origin}→${f.dest}</td><td>${f.airline||'—'}</td><td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${f.asycuda||'—'}</td><td><span class="badge b-t">${shipCount} shipment${shipCount!==1?'s':''}</span></td><td class="act-cell"><div class="act-row">${manifestBtn}${arriveBtn}${notifyBtn}<button class="btn-edit" onclick="openFlightEdit('${f.flight}','${f.date}')">✏️ Edit</button><button class="btn-del" onclick="deleteFlight('${f.flight}','${f.date}')">🗑</button></div></td></tr>`;
   }).join('');
 }
 
@@ -2755,7 +2757,7 @@ function flightLookup(){
   const flight=(document.getElementById('fl-flight').value||'').trim();
   const date=(document.getElementById('fl-date').value||'').trim();
   document.getElementById('fl-asycuda-wrap').style.display=(flight&&date)?'block':'none';
-  if(flight&&date){const existing=flights.find(f=>f.flight.toLowerCase()===flight.toLowerCase()&&f.date===date);if(existing){document.getElementById('fl-airline').value=existing.airline||'IBC Airways';document.getElementById('fl-origin').value=existing.origin||'';document.getElementById('fl-dest').value=existing.dest||'';document.getElementById('fl-asycuda').value=existing.asycuda||'';document.getElementById('fl-reg').value=existing.registration||'';const msg=document.getElementById('fl-msg');msg.className='fmsg fmsg-ok';msg.textContent='Flight found — you can update and re-save.';msg.style.display='block';}else{document.getElementById('fl-msg').style.display='none';}}
+  if(flight&&date){const existing=flights.find(f=>f.flight.toLowerCase()===flight.toLowerCase()&&f.date===date);if(existing){document.getElementById('fl-airline').value=existing.airline||'IBC Airways';document.getElementById('fl-origin').value=existing.origin||'';document.getElementById('fl-dest').value=existing.dest||'';document.getElementById('fl-asycuda').value=existing.asycuda||'';document.getElementById('fl-reg').value=existing.registration||'';document.getElementById('fl-atime').value=existing.arrival_time||'';const msg=document.getElementById('fl-msg');msg.className='fmsg fmsg-ok';msg.textContent='Flight found — you can update and re-save.';msg.style.display='block';}else{document.getElementById('fl-msg').style.display='none';}}
 }
 
 function toggleAddFlightForm(){
@@ -2774,6 +2776,7 @@ async function saveFlight(){
   const dest=(document.getElementById('fl-dest').value||'').trim().toUpperCase();
   const airline=(document.getElementById('fl-airline').value||'').trim();
   const asycuda=(document.getElementById('fl-asycuda').value||'').trim();
+  const arrival_time=(document.getElementById('fl-atime').value||'').trim();
   const msgEl=document.getElementById('fl-msg');
   ['fl-err-flight','fl-err-date','fl-err-origin','fl-err-dest','fl-err-airline'].forEach(id=>{const e=document.getElementById(id);if(e){e.textContent='';e.style.display='none';}});
   ['fl-flight','fl-date','fl-origin','fl-dest','fl-airline'].forEach(id=>document.getElementById(id).classList.remove('invalid'));
@@ -2781,7 +2784,7 @@ async function saveFlight(){
   [['fl-flight','fl-err-flight',flight,'Flight number'],['fl-date','fl-err-date',date,'Flight date'],['fl-origin','fl-err-origin',origin,'Origin airport'],['fl-dest','fl-err-dest',dest,'Destination airport'],['fl-airline','fl-err-airline',airline,'Airline']].forEach(([id,eid,val,label])=>{if(!val){document.getElementById(id).classList.add('invalid');const e=document.getElementById(eid);if(e){e.textContent=label+' is required.';e.style.display='block';}errors.push(label);}});
   if(errors.length){msgEl.className='fmsg fmsg-err';msgEl.textContent=`Please fix ${errors.length} missing field(s).`;msgEl.style.display='block';return;}
   try{
-    const res=await fetch('/api/flights',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({flight,date,registration:registration||null,origin,dest,airline,asycuda:asycuda||null})});
+    const res=await fetch('/api/flights',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({flight,date,registration:registration||null,origin,dest,airline,asycuda:asycuda||null,arrival_time:arrival_time||null})});
     const data=await res.json();
     if(!res.ok){msgEl.className='fmsg fmsg-err';msgEl.textContent=data.error||'Save failed.';msgEl.style.display='block';return;}
     let updatedCount=0;
@@ -2791,7 +2794,7 @@ async function saveFlight(){
     if(asycuda&&updatedCount>0)saveMsg+=` ASYCUDA applied to ${updatedCount} shipment${updatedCount!==1?'s':''}.`;
     if(asycuda&&updatedCount===0)saveMsg+=` No matching shipments found for this flight/date.`;
     msgEl.className='fmsg fmsg-ok';msgEl.textContent=saveMsg;msgEl.style.display='block';
-    ['fl-flight','fl-date','fl-reg','fl-origin','fl-dest','fl-asycuda'].forEach(id=>document.getElementById(id).value='');
+    ['fl-flight','fl-date','fl-reg','fl-origin','fl-dest','fl-asycuda','fl-atime'].forEach(id=>document.getElementById(id).value='');
     document.getElementById('fl-airline').value='IBC Airways';
     document.getElementById('fl-asycuda-wrap').style.display='none';
     setTimeout(()=>msgEl.style.display='none',3500);
@@ -2814,7 +2817,7 @@ function openFlightEdit(flight,date){
   const f=flights.find(x=>x.flight===flight&&x.date===date);if(!f)return;
   editingFlight={flight,date};
   document.getElementById('fl-edit-label').textContent=flight+' · '+formatDate(date);
-  es('fle-flight',f.flight);es('fle-date',f.date);es('fle-reg',f.registration);es('fle-origin',f.origin);es('fle-dest',f.dest);es('fle-airline',f.airline||'IBC Airways');es('fle-asycuda',f.asycuda);
+  es('fle-flight',f.flight);es('fle-date',f.date);es('fle-reg',f.registration);es('fle-origin',f.origin);es('fle-dest',f.dest);es('fle-airline',f.airline||'IBC Airways');es('fle-asycuda',f.asycuda);es('fle-atime',f.arrival_time);
   document.getElementById('fle-msg').style.display='none';
   ['fle-flight','fle-date','fle-origin','fle-dest','fle-airline'].forEach(id=>{document.getElementById(id).classList.remove('invalid');});
   ['fle-err-flight','fle-err-date','fle-err-origin','fle-err-dest','fle-err-airline'].forEach(id=>{const e=document.getElementById(id);if(e){e.textContent='';e.style.display='none';}});
@@ -2833,12 +2836,13 @@ async function saveFlightEdit(){
   const dest=document.getElementById('fle-dest').value.trim().toUpperCase();
   const airline=document.getElementById('fle-airline').value.trim();
   const asycuda=document.getElementById('fle-asycuda').value.trim();
+  const arrival_time=document.getElementById('fle-atime').value.trim();
   let errors=[];
   [['fle-flight','fle-err-flight',flight,'Flight number'],['fle-date','fle-err-date',date,'Flight date'],['fle-origin','fle-err-origin',origin,'Origin airport'],['fle-dest','fle-err-dest',dest,'Destination airport'],['fle-airline','fle-err-airline',airline,'Airline']].forEach(([id,eid,val,label])=>{if(!val){document.getElementById(id).classList.add('invalid');const e=document.getElementById(eid);if(e){e.textContent=label+' is required.';e.style.display='block';}errors.push(label);}else{document.getElementById(id).classList.remove('invalid');}});
   if(errors.length){msgEl.className='fmsg fmsg-err';msgEl.textContent=`Please fix ${errors.length} missing field(s).`;msgEl.style.display='block';return;}
   try{
     await fetch('/api/flights/'+encodeURIComponent(editingFlight.flight)+'/'+encodeURIComponent(editingFlight.date),{method:'DELETE'});
-    const res=await fetch('/api/flights',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({flight,date,registration:registration||null,origin,dest,airline,asycuda:asycuda||null})});
+    const res=await fetch('/api/flights',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({flight,date,registration:registration||null,origin,dest,airline,asycuda:asycuda||null,arrival_time:arrival_time||null})});
     const data=await res.json();
     if(!res.ok){msgEl.className='fmsg fmsg-err';msgEl.textContent=data.error||'Save failed.';msgEl.style.display='block';return;}
     let updatedCount=0;
@@ -2995,11 +2999,26 @@ let notifyingFlight=null; // {flight,date} when the bulk per-flight list is open
 function notifyDefaultMessage(c,leg,partNum,partTotal,loaded){
   leg=leg||{};
   const flightNo=leg.flight||c.flight||'';
-  const etaStr=formatDate(leg.eta||c.eta);
+  const flightDate=leg.eta||c.eta;
+  const etaStr=formatDate(flightDate);
   const asycudaRef=leg.asycuda||c.asycuda||'N/A';
   const partTag=(partTotal>1)?` (Part ${partNum} of ${partTotal})`:'';
   const statusPhrase=loaded?'was manifested and marked as loaded':'was manifested';
-  return `Good Day,\n\nPlease be advised that ${c.cname||'[Consignee]'}, ${c.awb}${partTag}, ${statusPhrase} on ${flightNo}/${etaStr}. ASYCUDA reference is ${asycudaRef}.\n\nPlease note that operational constraints can result in shipments being removed from the flight.`;
+  const flightRec=flights.find(f=>f.flight.toLowerCase()===String(flightNo).toLowerCase()&&f.date===flightDate);
+  const atimeStr=flightRec&&flightRec.arrival_time?` at ${formatTimeAmPm(flightRec.arrival_time)}`:'';
+  return `Good Day,\n\nPlease be advised that ${c.cname||'[Consignee]'}, ${c.awb}${partTag}, ${statusPhrase} on ${flightNo}/${etaStr}${atimeStr}. ASYCUDA reference is ${asycudaRef}.\n\nPlease note that operational constraints can result in shipments being removed from the flight.`;
+}
+
+// Converts a 24h "HH:MM" input value (from a <input type="time">) to a friendly
+// "h:MM AM/PM" string for the notification message. Falls back to the raw value
+// if it isn't in the expected shape.
+function formatTimeAmPm(hhmm){
+  const m=/^(\d{1,2}):(\d{2})/.exec(hhmm||'');
+  if(!m)return hhmm||'';
+  let h=parseInt(m[1],10);const min=m[2];
+  const ampm=h>=12?'PM':'AM';
+  h=h%12;if(h===0)h=12;
+  return `${h}:${min} ${ampm}`;
 }
 
 // Context of the currently-open notify panel, kept so refreshNotifyMessage() can
