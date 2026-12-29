@@ -3366,7 +3366,16 @@ function isOpenWeekday(dateStr){
 }
 function isBusinessDay(dateStr){return isOpenWeekday(dateStr)&&!isHolidayDate(dateStr);}
 function addDaysISO(dateStr,n){const d=new Date(dateStr+'T00:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10);}
-function todayISO(){return new Date().toISOString().slice(0,10);}
+// Local calendar date as 'YYYY-MM-DD'. Deliberately NOT toISOString().slice(0,10):
+// that converts to UTC, which rolls over to the next day during Jamaica evenings
+// (UTC-5) — e.g. a notification logged at 8pm local would get stamped tomorrow.
+function todayISO(){
+  const d=new Date();
+  const yyyy=d.getFullYear();
+  const mm=String(d.getMonth()+1).padStart(2,'0');
+  const dd=String(d.getDate()).padStart(2,'0');
+  return `${yyyy}-${mm}-${dd}`;
+}
 // Counts business days strictly AFTER arrival, through and including asOf.
 function businessDaysElapsed(arrivalDateStr,asOfDateStr){
   if(!arrivalDateStr)return 0;
