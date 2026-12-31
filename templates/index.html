@@ -909,6 +909,7 @@ tr:hover td.act-cell{background:var(--off);}
       <button type="button" onclick="addHawbRow('e-hawb-wrap')" class="btn btn-sec" style="font-size:12px;margin-top:4px;">+ Add House AWB</button>
     </div>
     <div class="fgrp" style="display:flex;align-items:center;gap:8px;margin-bottom:.5rem;"><input type="checkbox" id="e-mark-delivered" onchange="eToggleMarkDelivered()" style="width:auto;"/><label style="margin:0;">This shipment has been fully delivered</label></div>
+    <div id="e-delivered-lock-note" style="display:none;font-size:12px;color:var(--ts);background:#FFF8E6;border:1px solid #F0D88C;border-radius:var(--r);padding:8px 10px;margin:-.25rem 0 .75rem;">🔒 This shipment is marked <strong>Delivered</strong>. Only an admin can change its status or delivery details.</div>
     <div id="e-del-fields" class="del-fields">
       <div class="fsec" style="margin-top:0;border-color:#F0C8E0;">Delivery Details</div>
       <div class="fg">
@@ -918,6 +919,7 @@ tr:hover td.act-cell{background:var(--off);}
         <div class="fgrp"><label>Collector ID number</label><input id="e-collector-id" placeholder="Passport / Driver's licence no."/></div>
       </div>
     </div>
+    <div id="e-delivery-history" style="display:none;"></div>
     <div class="fgrp" style="display:flex;align-items:center;gap:8px;margin-bottom:.5rem;"><input type="checkbox" id="e-mark-customs" onchange="eToggleMarkCustoms()" style="width:auto;"/><label style="margin:0;">This shipment has been moved to Customs' warehouse (overdue, pending auction)</label></div>
     <div id="e-customs-fields" class="del-fields" style="background:var(--cbg);border-color:#CFC8F0;">
       <div class="fsec" style="margin-top:0;border-color:#CFC8F0;">Customs Removal Details</div>
@@ -2043,6 +2045,45 @@ function openEdit(awb){
   document.getElementById('e-del-fields').style.display=c.status==='Delivered'?'block':'none';
   document.getElementById('e-mark-customs').checked=c.status==='In customs';
   document.getElementById('e-customs-fields').style.display=c.status==='In customs'?'block':'none';
+  // Once Delivered, lock the status toggles and delivery details for
+  // non-admins so staff can still fix other shipment details but can't
+  // reopen/undo the delivery. The server enforces this independently —
+  // this just avoids a confusing failed save.
+  const deliveredLocked=c.status==='Delivered'&&!isAdminUser;
+  document.getElementById('e-mark-delivered').disabled=deliveredLocked;
+  document.getElementById('e-mark-customs').disabled=deliveredLocked;
+  ['e-pcs-del','e-date-del','e-collector-name','e-collector-id'].forEach(id=>{
+    document.getElementById(id).disabled=deliveredLocked;
+  });
+  document.getElementById('e-delivered-lock-note').style.display=deliveredLocked?'block':'none';
+
+  // Read-only delivery history — visible to staff and admins alike (edit
+  // only ever opens on active, non-archived shipments; archived records are
+  // viewed separately via openArchiveDetail and don't reach this modal).
+  const histWrap=document.getElementById('e-delivery-history');
+  const historyEntries=Array.isArray(c.delivery_history)?c.delivery_history:[];
+  if(historyEntries.length){
+    const sorted=[...historyEntries].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+    histWrap.innerHTML=`
+      <div style="font-size:11px;font-weight:600;color:var(--ts);text-transform:uppercase;letter-spacing:.05em;margin:0 0 6px;">📋 Delivery history (read-only)${historyEntries.length>1?` — ${historyEntries.length} part deliveries`:''}</div>
+      <div style="overflow-x:auto;margin-bottom:.75rem;">
+        <table style="width:100%;">
+          <thead><tr><th style="font-size:11px;">Pieces</th><th style="font-size:11px;">Date</th><th style="font-size:11px;">Collected by</th><th style="font-size:11px;">Collector ID</th></tr></thead>
+          <tbody>
+            ${sorted.map(h=>`<tr>
+              <td>${h.pcs!=null?h.pcs:'—'}</td>
+              <td>${formatDate(h.date)}</td>
+              <td>${h.collector_name||'—'}</td>
+              <td style="font-family:'JetBrains Mono',monospace;font-size:11px;">${h.collector_id||'—'}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+    histWrap.style.display='block';
+  }else{
+    histWrap.innerHTML='';
+    histWrap.style.display='none';
+  }
   es('e-customs-date',c.customs_removed_date);es('e-customs-note',c.customs_removed_note);
   // Populate flight legs: use the shipment's own legs array if present, otherwise
   // synthesize a single leg from the legacy flat fields so older records still edit cleanly.
