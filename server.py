@@ -481,6 +481,14 @@ def add_shipment():
     log_activity("ADD_SHIPMENT", f"AWB {awb}")
     return jsonify({"success": True, "awb": awb}), 201
 
+# A shipment is "fully delivered" once its status is Delivered — which the
+# frontend only sets once pieces delivered equals the shipment's own total
+# pieces field (pcs_manifested at the top level — not a per-leg manifested/
+# received count). Once that's true, these fields are locked for non-admins:
+# the overall status, and the delivery details that define the delivery
+# itself. Admins can still amend any of it (e.g. to correct a mistake).
+DELIVERY_LOCKED_FIELDS = {"status", "pcs_delivered", "date_delivered", "collector_name", "collector_id"}
+
 @app.route("/api/shipments/<awb>", methods=["PUT"])
 def update_shipment(awb):
     if not is_logged_in(): return jsonify({"error": "Unauthorised"}), 401
@@ -488,6 +496,10 @@ def update_shipment(awb):
     data = request.get_json()
     for i, s in enumerate(shipments):
         if s["awb"].lower() == awb.lower():
+            if s.get("status") == "Delivered" and not is_admin():
+                locked_changes = [f for f in DELIVERY_LOCKED_FIELDS if f in data and data[f] != s.get(f)]
+                if locked_changes:
+                    return jsonify({"error": "This shipment is marked Delivered. Admin access is required to change its status or delivery details."}), 403
             shipments[i].update(data)
             save_shipments(shipments)
             log_activity("EDIT_SHIPMENT", f"AWB {awb}")
